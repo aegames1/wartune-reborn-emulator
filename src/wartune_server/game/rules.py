@@ -557,7 +557,13 @@ def quest_goods_wanted(snap: PlayerSnapshot, templates: GameTemplates, template_
     os 5"."""
     quests = {
         int(c["TemplateId"])
-        for c in templates.find("QuestCondictionInfos", CondictionType=27, Para1=template_id, Para3=campaign_id)
+        for condition_type in (27, 28)
+        for c in templates.find(
+            "QuestCondictionInfos",
+            CondictionType=condition_type,
+            Para1=template_id,
+            Para3=campaign_id,
+        )
     }
     return not quests or any(q.template_id in quests and not q.completed for q in snap.quests)
 
