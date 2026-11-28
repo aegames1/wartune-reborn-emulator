@@ -173,7 +173,12 @@ async def leave_pet_island(s: GameSession, msg: pb.RoomExitMsg) -> None:
     from .wedding import leave as leave_wedding  # wedding importa space
     from .worldboss import leave_boss  # worldboss importa space
 
-    if leave_boss(s) or leave_altar(s) or leave_wedding(s) or leave_field(s) or leave_war(s) or leave_quarry(s):
+    if leave_boss(s) or leave_altar(s) or leave_wedding(s):
+        return
+    if leave_field(s):
+        space.enter(s)
+        return
+    if leave_war(s) or leave_quarry(s):
         return
     if await leave_hook(s):
         return
