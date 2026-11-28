@@ -155,6 +155,7 @@ TEMPLATE_STATS = dict(
 # SkillBufferTempInfo.AttackType (nomes dos templates; o cliente só trata 19 como "restrito")
 PATK, PDEF, MATK, MDEF, HP, RAGE, RECEIVED, CRIT, CRIT_DAMAGE = 1, 2, 3, 4, 5, 6, 15, 16, 17
 STUN, CONFUSED, AMNESIA, DEALT, HP_PERCENT, DEALT2, IGNORE_PDEF, IGNORE_MDEF = 19, 38, 39, 20, 33, 40, 28, 29
+RAGE_COST = 11  # redução do custo de fúria (Castinator e talentos)
 REVIVE = 37  # buffer 103 "Revive" (Sacred Nirvana): volta com ValuePercent % da vida (dedução)
 NO_ACTION = {STUN, 101}  # 101 "昏迷，无法行动" (desmaio, não age)
 STAT_BUFF = {"PhyAttack": PATK, "PhyDefence": PDEF, "MagicAttack": MATK, "MagicDefence": MDEF}
@@ -343,6 +344,7 @@ class Battle:
         if player is not None and player.pet is not None:
             self.spec = self._with_pet(player, player.pet)
         self.buffs: list[Buff] = []
+        self._rage_procs: dict[int, dict[int, int]] = {}
         self._buff_seq = 0  # bufferId: 1, 2... por batalha (visto #1466 e #1484)
         self.units = self._units(player)
         self._waves = _shuffled_waves(spec.get("reinforce", []))  # ondas de reforço que faltam
@@ -595,6 +597,12 @@ class Battle:
             if not row.get("BufferIds"):  # alma do dragão (SonType 32/33): só atributo
                 self._property(unit, self.templates.get("SkillPropertyTempInfos", skill) or {})
             for buffer_id in filter(None, row.get("BufferIds", "").split(",")):
+                template = self.templates.get("SkillBufferTempInfos", int(buffer_id), key="Id")
+                if template is not None and int(template["AttackType"]) == RAGE_COST:
+                    found = CHANCE.search(str(row.get("Description", "")))
+                    if found:
+                        self._rage_procs.setdefault(unit.living_id, {})[int(buffer_id)] = int(found.group(1))
+                    continue
                 buff = self._apply(unit, unit, int(buffer_id))
                 if buff is not None:
                     buff.turn, buff.see = -1, 1
@@ -859,7 +867,11 @@ class Battle:
 
     def _cost(self, skill: int) -> int:
         row = self.templates.get("SkillTempInfos", skill)
-        return int(row["Cost"]) if row else 0
+        cost = int(row["Cost"]) if row else 0
+        if cost < 0 and self.player is not None:
+            percent, flat = self._mods(self.player, {RAGE_COST})
+            cost = -max(0, int(-cost * (100 + percent) / 100) + flat)
+        return cost
 
     def _affordable(self, skill: int) -> bool:
         return self._usable(skill) and self.player_sp + self._cost(skill) >= 0
@@ -992,7 +1004,11 @@ class Battle:
         action = self.templates.get("ActionTempInfos", int(row.get("ActionId", skill)), key="ActionId") or {}
         frames = int(action.get("FrameNum", 30)) + 5
         hits = max(1, int(action.get("AttackTimes", 1)))
-        cost = int(row.get("Cost", 0)) if unit.is_player else 0
+        cost = self._cost(skill) if unit.is_player else 0
+        if unit.is_player and int(row.get("Cost", 0)) < 0:
+            for buff in self._listed({unit.living_id}):
+                if buff.active and buff.kind == RAGE_COST:
+                    buff.turn, buff.see, buff.way = 0, 2, ON_ACTION
         unit.sp += cost
         unit.turn += 1
         if unit.is_player and skill in self._once:
@@ -1056,6 +1072,11 @@ class Battle:
                 for _ in range(dealt if buff.kind == RAGE else 0):
                     self._effect(buff, unit, ON_DEALT)
         self._skill_buffs(unit, row, targets)
+        if dealt and not self._has(unit, {RAGE_COST}):
+            for buffer_id, chance in self._rage_procs.get(unit.living_id, {}).items():
+                if self.rng.random() * 100 < chance:
+                    self._apply(unit, unit, buffer_id)
+                    break
         msg.sp = unit.sp
         listed = self._listed({unit.living_id} | {t.living_id for t in targets})
         msg.buffers.extend(b.msg() for b in listed)
