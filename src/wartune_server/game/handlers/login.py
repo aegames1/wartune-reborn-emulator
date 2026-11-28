@@ -318,7 +318,20 @@ async def _login_state(s: GameSession) -> None:
     assert snap.castle is not None
     # abertas e as repetíveis concluídas (com o ``completedDate``: o cliente conta o RepeatInterval por ela; só turco:
     # login.json #89 traz a 241 com a data antiga)
-    active = [q for q in snap.quests if not q.completed or rules.is_repeat(s.ctx.templates, q.template_id)]
+    now = s.ctx.clock.now()
+    active = []
+
+    for q in snap.quests:
+        if not q.completed:
+            active.append(q)
+            continue
+
+        row = s.ctx.templates.get("QuestTemps", q.template_id)
+
+        if row is not None and rules.is_repeat(s.ctx.templates, q.template_id):
+            if not rules._repeat_ok(row, q, now):
+                active.append(q)
+
     s.send(S_QUESTS, pb_player.quest_update(active, rules.quest_bitmap(snap)))
     if snap.items:
         bag = pb.ItemMovedListMsg()
