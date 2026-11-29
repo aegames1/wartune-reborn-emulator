@@ -7,6 +7,7 @@ import functools
 import random
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -62,7 +63,7 @@ def _templates() -> GameTemplates:
     return GameTemplates.parse(TEMPLATES.read_bytes())
 
 
-def _battle(**extra: Any) -> tuple[bt.Battle, list[tuple[int, Message]]]:
+def _battle(*, templates: GameTemplates | None = None, **extra: Any) -> tuple[bt.Battle, list[tuple[int, Message]]]:
     sent: list[tuple[int, Message]] = []
     spec: dict[str, Any] = {
         "battleType": 6,
@@ -79,7 +80,10 @@ def _battle(**extra: Any) -> tuple[bt.Battle, list[tuple[int, Message]]]:
 
     async def end(*_: Any) -> None: ...
 
-    b = bt.Battle(spec, player, _templates(), FakeClock(), lambda c, m: sent.append((c, m)), end, rng=random.Random(1))
+    b = bt.Battle(
+        spec, player, templates if templates is not None else _templates(), FakeClock(),
+        lambda c, m: sent.append((c, m)), end, rng=random.Random(1),
+    )
     return b, sent
 
 
@@ -285,3 +289,149 @@ def test_multishot_two_critical_attacks(monkeypatch: pytest.MonkeyPatch, split: 
     assert len(msg.damages) == (2 if split else 1)
     assert first.hp == 750 - (71 if split else 142)
     assert second.hp == 400 - (71 if split else 0)
+
+
+def _qte_battle(monkeypatch: pytest.MonkeyPatch) -> tuple[bt.Battle, list[tuple[int, Message]], list[float]]:
+    # Minimal copies of the relevant template fields: no external CDN dump needed.
+    common = {
+        "UseWay": "1", "SonType": "308", "ActionId": "30070", "Cost": "-16",
+        "QTETime": "1900", "CountWay": "2", "AcceptObject": "3", "Parameter2": "0",
+    }
+    templates = GameTemplates({"SkillTempInfos": [
+        common | {"TemplateId": "30821", "MasterType": "3", "Parameter1": "96", "Parameter3": "30822"},
+        common | {"TemplateId": "30822", "MasterType": "0", "Parameter1": "108", "Parameter3": "0"},
+        common | {"TemplateId": "30811", "MasterType": "3", "Parameter1": "85",
+                  "QTETime": "0", "Parameter3": "30812"},
+        common | {"TemplateId": "30812", "MasterType": "0", "Parameter1": "94", "Parameter3": "0"},
+        common | {"TemplateId": "30621", "MasterType": "3", "SonType": "306",
+                  "Cost": "-20", "Parameter1": "0", "Parameter3": "30622"},
+        common | {"TemplateId": "30622", "MasterType": "0", "SonType": "306",
+                  "Cost": "-15", "Parameter1": "0", "Parameter3": "0"},
+        common | {"TemplateId": "11421", "MasterType": "1", "SonType": "114",
+                  "AcceptObject": "4", "Parameter1": "0", "Parameter3": "11422", "BufferIds": "11421"},
+        common | {"TemplateId": "11422", "MasterType": "0", "SonType": "114",
+                  "AcceptObject": "4", "Parameter1": "0", "Parameter3": "0", "BufferIds": "11422"},
+    ], "SkillBufferTempInfos": [
+        {"Id": str(i), "AttackType": "15", "AttackWay": "2", "AttackValue": "0",
+         "ValuePercent": "-30", "ValidCount": str(turns), "PressCount": "0"}
+        for i, turns in [(11421, 3), (11422, 4)]
+    ]})
+    b, sent = _battle(templates=templates)
+    hero = _unit(b, 3)
+    hero.skills = [30821, 30811, 30621, 11421]
+    hero.sp = 100
+    b.formula = dict(b.formula, spread=0)
+    hero.stats["ForceHit"] = 0
+    now = [100.0]
+    monkeypatch.setattr(bt, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    b._t0 = now[0]
+
+    async def tick() -> None:
+        now[0] += bt.FRAME_SECONDS
+
+    monkeypatch.setattr(b, "_tick", tick)
+    return b, sent, now
+
+
+@pytest.mark.parametrize("success", [False, True])
+async def test_qte_damage_and_timeout(monkeypatch: pytest.MonkeyPatch, success: bool) -> None:
+    b, sent, now = _qte_battle(monkeypatch)
+    b.order(3, 30821)
+    assert isinstance(sent[-1][1], pb.HeroOrderMsg)
+    assert sent[-1][1].qteTime == 1900
+    assert not b.qte_success()  # too early for the client's success animation
+    skill = await b._player_skill(b.frame)
+    if success:
+        now[0] += 0.8
+        assert b.qte_success()
+        assert not b.qte_success()  # duplicate
+    skill = await b._resolve_qte(skill)
+    assert skill == (30822 if success else 30821)
+    assert now[0] >= 100 + (0.8 if success else 2.15)
+    assert not b.qte_success()  # consumed or expired
+    b._act(_unit(b, 3), skill)
+    attack = next(m for c, m in reversed(sent) if c == bt.S_ATTACK)
+    assert isinstance(attack, pb.AttackOrderMsg)
+    assert attack.orderId == skill
+    assert attack.spAdded == -16
+    expected = int(bt.damage(124, 0, 108 if success else 96, 0, b.formula))
+    assert all(d.damageValue == expected for d in attack.damages)
+
+
+async def test_qte_reduced_rage_and_buff_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+    b, sent, now = _qte_battle(monkeypatch)
+    for base, enhanced in [(30621, 30622), (11421, 11422)]:
+        b.order(3, base)
+        skill = await b._player_skill(b.frame)
+        now[0] += 0.8
+        assert b.qte_success()
+        assert await b._resolve_qte(skill) == enhanced
+        b._act(_unit(b, 3), enhanced)
+        attack = next(m for c, m in reversed(sent) if c == bt.S_ATTACK)
+        assert isinstance(attack, pb.AttackOrderMsg)
+        if base == 30621:
+            assert attack.spAdded == -15
+        else:
+            assert any(x.templateId == 11422 and x.curTurn == 4 for x in attack.buffers)
+
+
+async def test_qte_late_packet_auto_and_untrained_skill(monkeypatch: pytest.MonkeyPatch) -> None:
+    b, _, now = _qte_battle(monkeypatch)
+    b.order(3, 30821)
+    now[0] += 3
+    assert not b.qte_success()
+    assert await b._resolve_qte(await b._player_skill(b.frame)) == 30821
+    b.order(3, 30821)
+    b.set_auto(True)
+    assert b._order is None
+    assert not b.qte_success()
+    assert await b._player_skill(b.frame) == 30821
+    b.set_auto(False)
+    b.order(3, 30811)
+    now[0] += 1
+    assert not b.qte_success()
+    assert await b._resolve_qte(await b._player_skill(b.frame)) == 30811
+    b.order(3, 30822)  # enhanced IDs cannot be requested directly
+    assert b._order is None
+
+
+async def test_qte_queued_during_previous_action(monkeypatch: pytest.MonkeyPatch) -> None:
+    b, _, now = _qte_battle(monkeypatch)
+    b.order(3, 30811)
+    normal = await b._player_skill(b.frame)
+    b.order(3, 30821)
+    assert await b._resolve_qte(normal) == 30811
+    b.order(3, 30621)  # cannot replace an outstanding QTE
+    assert await b._player_skill(b.frame) == 30821
+    now[0] += 0.8
+    assert b.qte_success()
+    assert await b._resolve_qte(30821) == 30822
+
+
+
+async def test_qte_real_fight_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
+    b, sent, now = _qte_battle(monkeypatch)
+    # Let the player go first, and make the enhanced attack end the encounter.
+    b.formula = dict(b.formula, hero_first=1)
+    for enemy in (u for u in b.units if not u.is_player):
+        enemy.hp = 1
+    b.order(3, 30821)
+    now[0] += 0.8
+    assert b.qte_success()
+    assert await b._fight()
+    attacks = [m for c, m in sent if c == bt.S_ATTACK]
+    assert len(attacks) == 1
+    assert isinstance(attacks[0], pb.AttackOrderMsg)
+    assert attacks[0].orderId == 30822
+    assert _unit(b, 3).turn == 1
+
+
+async def test_qte_rage_lost_before_execution(monkeypatch: pytest.MonkeyPatch) -> None:
+    b, _, now = _qte_battle(monkeypatch)
+    b.order(3, 30821)
+    skill = await b._player_skill(b.frame)
+    now[0] += 0.8
+    assert b.qte_success()
+    _unit(b, 3).sp = 0
+    assert await b._resolve_qte(skill) == 30000
+    assert not b.qte_success()

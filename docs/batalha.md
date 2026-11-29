@@ -174,4 +174,7 @@ linhas de `SkillBufferTempInfos`. `BufferMsg` no 153 de quem age e dos alvos.
 | 10016 `AttackModeMsg` | 77 com a postura (2 ataque, 1 defesa); sem efeito no dano |
 | 10499, 10507, 10509 `BattleItemMsg` | 158 `result 1`: não há itens, provas nem skill de casal; o cliente libera a barra |
 | 8985 `BattleViewMsg` | 4804 `param7 true` (a batalha acabou): não há batalhas para assistir |
-| 10015, 10497, 10516, 8282, 10003 | nada (log): o cliente não espera resposta. QTE (bônus não modelado); 10497 e 10003 são código morto no cliente; 10516 é skill do filho; 8282 é estatística de combo (o 8283, tirar buff de pergaminho, está em itens.md) |
+| 10015 | QTE: sem resposta; sucesso durante a janela do cast manual troca a skill pela variante Parameter3. |
+| 10497, 10516, 8282, 10003 | nada (log): o cliente não espera resposta; 10497 e 10003 são código morto no cliente; 10516 é skill do filho; 8282 é estatística de combo (o 8283, tirar buff de pergaminho, está em itens.md) |
+
+QTE: only learned skills with positive QTETime and a matching enhanced Parameter3 template open a cast window. The client sends 10015 after its success animation; timeout uses the original skill. The server permits 250 ms of network grace. Auto mode does not open a window. The packet has no cast identifier, so the result is bound to the single pending cast, not independently verified key presses.

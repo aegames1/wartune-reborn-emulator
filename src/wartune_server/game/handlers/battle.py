@@ -96,9 +96,16 @@ async def battle_view(s: GameSession, msg: pb.BattleViewMsg) -> None:
     s.send(S_VIEW_INFO, pb.SimplePropertyMsg(param1=0, param7=True))
 
 
-@router.on(10015, 10497, 10516, 10003)
+@router.on(10015)
+async def qte(s: GameSession, msg: pb.QteMsg) -> None:
+    """QTE success has no reply and is valid only for the controlling player's pending cast."""
+    if (battle := _battle(s, msg.battleId)) is not None and s not in battle.joined and s not in battle.viewers:
+        battle.qte_success()
+
+
+@router.on(10497, 10516, 10003)
 async def ignored(s: GameSession, msg: object) -> None:
-    """Sem resposta no cliente: QTE (10015, bônus não modelado), remover batalha (10497, código
-    morto), skill do filho (10516, não há filhos) e a batalha de depuração (10003). O combo (8282) vai para o
+    """Sem resposta no cliente: remover batalha (10497, código morto), skill do filho (10516, não há
+    filhos) e a batalha de depuração (10003). O combo (8282) vai para o
     137 da masmorra (``handlers/campaign.py``); o 8283 (tirar efeito de pergaminho) para ``handlers/items.py``."""
     s.log.info("pacote de batalha ignorado", pedido=str(msg))

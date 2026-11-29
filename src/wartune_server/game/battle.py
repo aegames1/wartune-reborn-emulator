@@ -83,6 +83,8 @@ FIRST_ACTION = 100
 SAME_SIDE_GAP = 12  # entre inícios de ações do mesmo lado
 NEXT_GAP = 9  # depois do fim da animação: troca de lado ou rodada nova
 ORDER_DELAY = 25  # ordem recebida -> golpe
+QTE_GRACE_SECONDS = 0.25  # network allowance beyond the client timer
+QTE_MIN_SECONDS = 0.35  # client sends success after a 400 ms animation
 END_DELAY = 90  # último golpe -> 154
 COUNTDOWN_MS = 60000
 DAMAGE_HP, DAMAGE_SP = 6, 9  # DamageMsg.damageType: vida (bloodA), fúria (cliente BloodType)
@@ -301,6 +303,15 @@ def is_player_troop(templates: GameTemplates, soldier: Mapping[str, Any]) -> boo
     return soldier["side"] == PLAYER_SIDE and row.get("MasterType") == "1"
 
 
+@dataclass(slots=True)
+class QteCast:
+    skill: int
+    enhanced: int
+    started: float
+    deadline: float
+    success: bool = False
+
+
 class Battle:
     def __init__(
         self,
@@ -332,6 +343,7 @@ class Battle:
         self.auto = spec["attackModel"] == AUTO
         self._order: tuple[int, int] | None = None  # (skillId, quadro em que chegou)
         self._order_frame: int | None = None  # quadro da ordem usada no golpe atual do herói
+        self._qte: QteCast | None = None
         self._task: asyncio.Task[None] | None = None
         self.pvp = bool(spec.get("pvp"))
         self._notice: int | None = spec.get("notice")  # quadro do 4361 (só pets)
@@ -686,11 +698,16 @@ class Battle:
 
     def set_auto(self, auto: bool) -> None:
         self.auto = auto
+        if auto and self._qte is not None:
+            # Do not carry a manual QTE into auto mode or a later turn.
+            if self._order is not None and self._order[0] == self._qte.skill:
+                self._order = None
+            self._qte = None
 
     def finish(self) -> None:
         """Termina já (8727, "encerrar a luta" do torneio de fadas): o resto é resolvido sem 153."""
         self._skip = True
-        self.auto = True
+        self.set_auto(True)
 
     def use_trial(self, skill_id: int) -> int | None:
         """10507: uma Spire Rune (skill 101-104) vira a próxima ação do herói. Devolve as cargas que sobram, ou
@@ -706,7 +723,7 @@ class Battle:
             target = p if p.hp <= 0 else self.rng.choice(fallen)
             for buffer_id in filter(None, str(row.get("BufferIds", "")).split(",")):
                 self._apply(p, target, int(buffer_id))
-        elif p.hp <= 0:
+        elif p.hp <= 0 or self._qte is not None:
             return None
         else:
             self._order = (skill_id, self.frame)
@@ -716,6 +733,10 @@ class Battle:
     def order(self, living_id: int, skill_id: int) -> None:
         """10008: aceita (75 result 0) ou recusa (result 1) a skill escolhida."""
         p = self.player
+        # The client locks the skill bar until the accepted cast finishes. Ignore
+        # repeated orders rather than replacing an outstanding QTE or its result.
+        if self._qte is not None and p is not None and living_id == p.living_id:
+            return
         ok = (
             p is not None
             and living_id == p.living_id
@@ -725,9 +746,68 @@ class Battle:
         reply = pb.HeroOrderMsg(battleId=self.id, heroIndexId=living_id, skillId=skill_id, result=0 if ok else 1)
         reply.castTime, reply.qteTime = 0, 0
         reply.targetIndexs.extend(targets)
-        self.send(S_ORDER, reply)
         if ok:
             self._order = (skill_id, self.frame)
+            if not self.auto and not self._skip and p is not None and p.alive:
+                row = self.templates.get("SkillTempInfos", skill_id) or {}
+                duration = int(row.get("QTETime") or 0)
+                # Parameter3 has other meanings for non-QTE skills.
+                enhanced = int(row.get("Parameter3") or 0) if duration > 0 else 0
+                variant = self.templates.get("SkillTempInfos", enhanced) if enhanced else None
+                if (
+                    duration > 0
+                    and variant is not None
+                    and enhanced != skill_id
+                    and variant.get("SonType") == row.get("SonType")
+                    and variant.get("MasterType") == "0"
+                    and variant.get("UseWay") == row.get("UseWay")
+                    and self._usable(enhanced)
+                ):
+                    now = time.monotonic()
+                    self._qte = QteCast(skill_id, enhanced, now, now + duration / 1000 + QTE_GRACE_SECONDS)
+                    reply.qteTime = duration
+                    reply.castTime = max(int(ORDER_DELAY * FRAME_SECONDS * 1000), duration)
+        self.send(S_ORDER, reply)
+
+    def qte_success(self) -> bool:
+        """10015: the original client sends only battleId, not the skill or key sequence."""
+        cast = self._qte
+        now = time.monotonic()
+        if (
+            cast is None
+            or cast.success
+            or self.auto
+            or self._skip
+            or self.player is None
+            or not self.player.alive
+            or not cast.started + QTE_MIN_SECONDS <= now <= cast.deadline
+        ):
+            return False
+        cast.success = True
+        log.debug("qte success", battle=self.id, skill=cast.skill, enhanced=cast.enhanced)
+        return True
+
+    async def _resolve_qte(self, skill: int) -> int:
+        """Resolve an already selected manual order, without delaying unrelated actions."""
+        cast = self._qte
+        # A new order queued during another action belongs to the next turn.
+        if cast is None or self._order is not None:
+            return skill
+        if skill != cast.skill:
+            self._qte = None
+            return skill
+        # QteView uses a wall-clock timer, not the paused battle frame clock.
+        while self._qte is cast and not cast.success and not self._skip and time.monotonic() < cast.deadline:
+            await self._tick()
+        if self._qte is not cast:
+            return skill
+        self._qte = None
+        assert self.player is not None
+        if self._has(self.player, {AMNESIA}) or not self._affordable(skill):
+            return self.player.default_skill
+        if cast.success and not self.auto and not self._skip and self._affordable(cast.enhanced):
+            return cast.enhanced
+        return skill
 
     # -- simulação --------------------------------------------------------------------------
 
@@ -802,6 +882,17 @@ class Battle:
                 if self._order_frame is not None:
                     due = max(due, self._order_frame + ORDER_DELAY)
                 await self._until(due)
+                if unit.is_player and self._qte is not None and self._order is None:
+                    skill = await self._resolve_qte(skill)
+                    self._sync()
+                    if not unit.alive or not self._side_alive(False):
+                        continue
+                    if self._has(unit, NO_ACTION):
+                        self._turn_buffs(unit)
+                        continue
+                    # The QTE uses wall time; keep execution on the battle clock when paused.
+                    while self.paused and not self._skip:
+                        await self._tick()
                 start, side, first = self.frame, unit.side, False
                 end = start + self._act(unit, skill)
             self._sync()
