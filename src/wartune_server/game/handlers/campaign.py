@@ -2107,7 +2107,9 @@ def _dungeon_loot(s: GameSession, battle: Battle, camp: int, won: bool) -> _Loot
             drops.append((tid, 1))
     if run is not None and not run.rewarded:
         drops = []  # sem a entrada do dia: sem drop (cliente, ``incomePrompt``); as missões contam
-    got = [d for d in drops if _material(templates, d[0])]
+    # Barno rewards belong to each player, not a ground chest that must be picked up.
+    # Crystaloids are SonType 212, so the generic material check excludes them.
+    got = drops if battle.spec.get("barno") else [d for d in drops if _material(templates, d[0])]
     if fallen := [d for d in drops if d not in got]:
         loot.sign, loot.fallen = str(int(now.timestamp() * 1000)), fallen  # (visto) #2910: milissegundos da luta
         while loot.sign in c.fallen:
