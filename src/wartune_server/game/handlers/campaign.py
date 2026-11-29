@@ -224,9 +224,18 @@ def map_sync(s: GameSession, state: int) -> pb.MapUpdatedMsg:
 def _room_enter(s: GameSession) -> pb.RoomEnterMsg:
     snap, c = s.snapshot, _map(s)
     assert snap is not None
-    return pb.RoomEnterMsg(
-        result=1, player=[space.room_player(snap, s.ctx.templates, c.pos, c.map_id, s.ctx.clock.now())]
+    templates = s.ctx.templates
+    member = space.room_player(
+        snap, templates, c.pos, c.map_id, s.ctx.clock.now(),
+        cloth=rules.cloth_avatar(snap, templates),
     )
+    member.wing = rules.avatar(snap, templates, rules.WING)
+    member.hat = rules.avatar(snap, templates, rules.HAT)
+    member.fashionArm = rules.avatar(snap, templates, rules.FASHION_ARM)
+    member.fashionCloth = rules.avatar(snap, templates, rules.FASHION_CLOTH)
+    if snap.leader is not None:
+        member.hide = snap.leader.hide_fashion
+    return pb.RoomEnterMsg(result=1, player=[member])
 
 
 def _escort(s: GameSession) -> None:
