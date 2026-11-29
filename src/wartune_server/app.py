@@ -41,9 +41,9 @@ log = structlog.get_logger(__name__)
 async def _templates(database: Database, settings: Settings) -> GameTemplates:
     """Do banco quando importados (``templates import``); senão do arquivo, como num banco novo de teste."""
     if await template_store.has_templates(database.engine):
-        return await template_store.load(database.engine)
+        return (await template_store.load(database.engine)).with_historical_titles()
     log.warning("templates fora do banco: lendo o arquivo", arquivo=str(settings.templates_file))
-    return await GameTemplates.load(settings.templates_file)
+    return (await GameTemplates.load(settings.templates_file)).with_historical_titles()
 
 
 @dataclass

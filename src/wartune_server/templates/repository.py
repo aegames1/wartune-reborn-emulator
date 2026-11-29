@@ -101,6 +101,18 @@ class GameTemplates:
         await asyncio.to_thread(_replace, path, data)
         return templates
 
+    def with_historical_titles(self) -> GameTemplates:
+        """Apply the server/client shared achievement title overlay to a copy."""
+        from .title_bonuses import restored_rows
+
+        if not self.rows("AppellInfos") or not self.rows("SkillPropertyTempInfos"):
+            return self
+        titles, props = restored_rows(self.rows("AppellInfos"), self.rows("SkillPropertyTempInfos"))
+        categories = dict(self._categories)
+        categories["AppellInfos"] = [MappingProxyType(row) for row in titles]
+        categories["SkillPropertyTempInfos"] = [MappingProxyType(row) for row in props]
+        return GameTemplates(categories, self._nested)
+
     @property
     def categories(self) -> list[str]:
         return sorted(self._categories)
