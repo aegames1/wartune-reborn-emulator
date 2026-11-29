@@ -101,3 +101,35 @@ def test_quarry_dialogue_does_not_leak_to_summoner():
     s.campaign = CampaignMap(6001, {}, (0, 0), quarry=True)
     assert hc._say(s, node, "idle")
     assert s.send.call_args.args[0] == hc.S_NPC_CHAT
+
+
+@pytest.mark.parametrize(("cid", "mid", "npc", "boss", "cost"), CASES)
+@pytest.mark.parametrize(("won", "rewarded"), [(True, True), (False, True), (True, False)])
+def test_barno_crystaloid_goes_to_inventory(monkeypatch, cid, mid, npc, boss, cost, won, rewarded):
+    from datetime import UTC, datetime
+
+    c = _map(cid, mid)
+    now = datetime.now(UTC)
+    c.run = SimpleNamespace(campaign_id=cid, wound=0, hurt=0, lost=0,
+                            rewarded=rewarded, maps=(mid,))
+    s = _session(c, [])
+    tid = {9001: 2129001, 9002: 2129002}[cid]
+    s.ctx.templates = SimpleNamespace(get=lambda *_: {"SonType": "212"})
+    s.ctx.clock = SimpleNamespace(now=lambda: now)
+    spec = hc._barno_spec(c, boss)
+    assert spec is not None
+    battle = SimpleNamespace(spec=spec, wound=0, hurt=0)
+    item = Item(1, tid, count=1)
+    add = Mock(return_value=[item])
+    monkeypatch.setattr(hc.bag, "fits", lambda *_: True)
+    monkeypatch.setattr(hc.bag, "add", add)
+    monkeypatch.setattr(hc.rewards, "received", lambda *_: "Received Crystaloid x1")
+    loot = hc._dungeon_loot(s, battle, boss, won)
+    assert not loot.fallen and not c.fallen and not loot.finished
+    if won and rewarded:
+        assert loot.items == [item]
+        assert loot.texts == ["Received Crystaloid x1"]
+        add.assert_called_once_with(s.snapshot, s.ctx.templates, tid, 1, now)
+    else:
+        assert not loot.items and not loot.texts
+        add.assert_not_called()
