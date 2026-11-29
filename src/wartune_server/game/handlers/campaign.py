@@ -591,6 +591,8 @@ def player_hero(
         live, hp = live + cards.get("Live", 0), hp + cards.get("Live", 0)
     # Campaign buffs are encounter-local; the persistent hero stats stay unchanged.
     flat, initial_rage = cm.combat_bonuses(c, s.ctx.templates)
+    rage_floor = rules.minimum_rage(snap, s.ctx.templates, now, pvp=bool(spec.get("pvp")))
+    starting_rage = min(100, max(s.hero_sp, rage_floor) + initial_rage) if rage_floor or initial_rage else s.hero_sp
     for key, value in flat.items():
         total[key] = max(0, int(total.get(key, 0)) + value)
     pcts = buffs.percent_stats(snap, s.ctx.templates, now)
@@ -625,7 +627,7 @@ def player_hero(
         initHp=hp,
         hp=hp,
         hp2=0,
-        sp=min(100, s.hero_sp + initial_rage) if initial_rage else s.hero_sp,
+        sp=starting_rage,
         slotAvata=rules.arm_avatar(snap, s.ctx.templates),
         clothAvate=rules.cloth_avatar(snap, s.ctx.templates),
         cloakPath="",

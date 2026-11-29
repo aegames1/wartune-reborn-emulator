@@ -176,6 +176,59 @@ def avatar(snap: PlayerSnapshot, templates: GameTemplates, son_type: str) -> str
     )
 
 
+def minimum_rage(snap: PlayerSnapshot, templates: GameTemplates, now: datetime, *, pvp: bool = False) -> int:
+    """Starting-rage floor from equipped fashion and unlocked equipment set bonuses.
+
+    Fashion uses randomSkill1 if valid, otherwise the first DefaultSkill (client FashionComposeView).
+    SuiteTempInfo.existCount counts each normal/legendary slot once. Only passive buffers of type 23
+    contribute; other set effects and PvP-only skills outside PvP are deliberately excluded.
+    """
+    leader = snap.leader
+    if leader is None:
+        return 0
+    equipped = [
+        item for item in snap.items
+        if item.bag_type in (BagType.HERO, BagType.HONOR)
+        and item.object_id == leader.id and not item.expired(now)
+    ]
+    skills: list[int] = []
+    for item in equipped:
+        row = templates.get("ItemTempInfos", item.template_id) or {}
+        if row.get("SonType") not in (HAT, FASHION_ARM, FASHION_CLOTH):
+            continue
+        skill = item.random_skill
+        if not templates.get("SkillTempInfos", skill):
+            skill = int((row.get("DefaultSkill") or "0").split(",")[0])
+        if skill:
+            skills.append(skill)
+
+    ids = {item.template_id for item in equipped}
+    for row in templates.rows("SuiteTempInfos"):
+        count = sum(
+            any(int(row.get(key) or 0) in ids for key in (f"Template{i}", f"Template{i}s"))
+            for i in range(1, 9)
+        )
+        for i in range(1, count + 1):
+            if skill := int(row.get(f"Property{i}") or 0):
+                skills.append(skill)
+
+    rage = 0
+    seen: set[int] = set()
+    for skill in skills:
+        row = templates.get("SkillTempInfos", skill) or {}
+        if row.get("UseWay") != "2" or (row.get("ProperType") == "1" and not pvp):
+            continue
+        for raw in filter(None, row.get("BufferIds", "").split(",")):
+            buffer_id = int(raw)
+            if buffer_id in seen:
+                continue
+            buf = templates.get("SkillBufferTempInfos", buffer_id, key="Id") or {}
+            if buf.get("AttackType") == "23":
+                rage += int(buf.get("AttackValue") or 0)
+                seen.add(buffer_id)
+    return rage
+
+
 def systems(snap: PlayerSnapshot) -> PlayerSystems:
     assert snap.systems is not None  # CharacterService.snapshot sempre preenche
     return snap.systems
