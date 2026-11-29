@@ -1,0 +1,2595 @@
+[
+  {
+    "campaign": 1007,
+    "map": 1181,
+    "nodes": [
+      {
+        "id": 118108,
+        "before": {
+          "posX": 61,
+          "curX": 61,
+          "fixX": 1229
+        },
+        "after": {
+          "posX": 60,
+          "curX": 60,
+          "fixX": 1209
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1102,
+    "map": 1201,
+    "nodes": [
+      {
+        "id": 120103,
+        "before": {
+          "posY": 54,
+          "curY": 54,
+          "fixY": 1089
+        },
+        "after": {
+          "posY": 63,
+          "curY": 63,
+          "fixY": 1269
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1102,
+    "map": 1202,
+    "nodes": [
+      {
+        "id": 120207,
+        "before": {
+          "posY": 23,
+          "curY": 23,
+          "fixY": 469
+        },
+        "after": {
+          "posY": 24,
+          "curY": 24,
+          "fixY": 489
+        }
+      },
+      {
+        "id": 120201,
+        "before": {
+          "posX": 36,
+          "curX": 36,
+          "fixX": 729
+        },
+        "after": {
+          "posX": 35,
+          "curX": 35,
+          "fixX": 709
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1106,
+    "map": 1262,
+    "nodes": [
+      {
+        "id": 126207,
+        "before": {
+          "posY": 24,
+          "curY": 24,
+          "fixY": 489
+        },
+        "after": {
+          "posY": 25,
+          "curY": 25,
+          "fixY": 509
+        }
+      },
+      {
+        "id": 126201,
+        "before": {
+          "posX": 37,
+          "curX": 37,
+          "fixX": 749
+        },
+        "after": {
+          "posX": 36,
+          "curX": 36,
+          "fixX": 729
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1201,
+    "map": 1302,
+    "nodes": [
+      {
+        "id": 130206,
+        "before": {
+          "posX": 75,
+          "curX": 75,
+          "fixX": 1509,
+          "posY": 14,
+          "curY": 14,
+          "fixY": 289
+        },
+        "after": {
+          "posX": 69,
+          "curX": 69,
+          "fixX": 1389,
+          "posY": 22,
+          "curY": 22,
+          "fixY": 449
+        }
+      },
+      {
+        "id": 130207,
+        "before": {
+          "posX": 78,
+          "curX": 78,
+          "fixX": 1569,
+          "posY": 14,
+          "curY": 14,
+          "fixY": 289
+        },
+        "after": {
+          "posX": 70,
+          "curX": 70,
+          "fixX": 1409,
+          "posY": 23,
+          "curY": 23,
+          "fixY": 469
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1202,
+    "map": 1312,
+    "nodes": [
+      {
+        "id": 131203,
+        "before": {
+          "posX": 62,
+          "curX": 62,
+          "fixX": 1249,
+          "posY": 49,
+          "curY": 49,
+          "fixY": 989
+        },
+        "after": {
+          "posX": 58,
+          "curX": 58,
+          "fixX": 1169,
+          "posY": 52,
+          "curY": 52,
+          "fixY": 1049
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1202,
+    "map": 1313,
+    "nodes": [
+      {
+        "id": 131307,
+        "before": {
+          "posX": 73,
+          "curX": 73,
+          "fixX": 1469
+        },
+        "after": {
+          "posX": 72,
+          "curX": 72,
+          "fixX": 1449
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1204,
+    "map": 1351,
+    "nodes": [
+      {
+        "id": 135103,
+        "before": {
+          "posX": 62,
+          "curX": 62,
+          "fixX": 1249,
+          "posY": 49,
+          "curY": 49,
+          "fixY": 989
+        },
+        "after": {
+          "posX": 58,
+          "curX": 58,
+          "fixX": 1169,
+          "posY": 52,
+          "curY": 52,
+          "fixY": 1049
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1204,
+    "map": 1352,
+    "nodes": [
+      {
+        "id": 135201,
+        "before": {
+          "posX": 33,
+          "curX": 33,
+          "fixX": 669
+        },
+        "after": {
+          "posX": 32,
+          "curX": 32,
+          "fixX": 649
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1206,
+    "map": 1392,
+    "nodes": [
+      {
+        "id": 139207,
+        "before": {
+          "posX": 68,
+          "curX": 68,
+          "fixX": 1369
+        },
+        "after": {
+          "posX": 67,
+          "curX": 67,
+          "fixX": 1349
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1206,
+    "map": 1402,
+    "nodes": [
+      {
+        "id": 140207,
+        "before": {
+          "posX": 68,
+          "curX": 68,
+          "fixX": 1369
+        },
+        "after": {
+          "posX": 67,
+          "curX": 67,
+          "fixX": 1349
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1301,
+    "map": 1432,
+    "nodes": [
+      {
+        "id": 143207,
+        "before": {
+          "posX": 57,
+          "curX": 57,
+          "fixX": 1149
+        },
+        "after": {
+          "posX": 56,
+          "curX": 56,
+          "fixX": 1129
+        }
+      },
+      {
+        "id": 143205,
+        "before": {
+          "posY": 42,
+          "curY": 42,
+          "fixY": 849
+        },
+        "after": {
+          "posY": 43,
+          "curY": 43,
+          "fixY": 869
+        }
+      },
+      {
+        "id": 143201,
+        "before": {
+          "posY": 39,
+          "curY": 39,
+          "fixY": 789
+        },
+        "after": {
+          "posY": 40,
+          "curY": 40,
+          "fixY": 809
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1301,
+    "map": 1442,
+    "nodes": [
+      {
+        "id": 144207,
+        "before": {
+          "posX": 57,
+          "curX": 57,
+          "fixX": 1149
+        },
+        "after": {
+          "posX": 56,
+          "curX": 56,
+          "fixX": 1129
+        }
+      },
+      {
+        "id": 144205,
+        "before": {
+          "posY": 42,
+          "curY": 42,
+          "fixY": 849
+        },
+        "after": {
+          "posY": 43,
+          "curY": 43,
+          "fixY": 869
+        }
+      },
+      {
+        "id": 144201,
+        "before": {
+          "posY": 39,
+          "curY": 39,
+          "fixY": 789
+        },
+        "after": {
+          "posY": 40,
+          "curY": 40,
+          "fixY": 809
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1303,
+    "map": 1472,
+    "nodes": [
+      {
+        "id": 147207,
+        "before": {
+          "posX": 73,
+          "curX": 73,
+          "fixX": 1469
+        },
+        "after": {
+          "posX": 72,
+          "curX": 72,
+          "fixX": 1449
+        }
+      },
+      {
+        "id": 147201,
+        "before": {
+          "posX": 29,
+          "curX": 29,
+          "fixX": 589
+        },
+        "after": {
+          "posX": 28,
+          "curX": 28,
+          "fixX": 569
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1304,
+    "map": 1492,
+    "nodes": [
+      {
+        "id": 149207,
+        "before": {
+          "posX": 75,
+          "curX": 75,
+          "fixX": 1509
+        },
+        "after": {
+          "posX": 74,
+          "curX": 74,
+          "fixX": 1489
+        }
+      },
+      {
+        "id": 149203,
+        "before": {
+          "posX": 61,
+          "curX": 61,
+          "fixX": 1229
+        },
+        "after": {
+          "posX": 60,
+          "curX": 60,
+          "fixX": 1209
+        }
+      },
+      {
+        "id": 149201,
+        "before": {
+          "posY": 31,
+          "curY": 31,
+          "fixY": 629
+        },
+        "after": {
+          "posY": 32,
+          "curY": 32,
+          "fixY": 649
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1304,
+    "map": 1502,
+    "nodes": [
+      {
+        "id": 150207,
+        "before": {
+          "posX": 75,
+          "curX": 75,
+          "fixX": 1509
+        },
+        "after": {
+          "posX": 74,
+          "curX": 74,
+          "fixX": 1489
+        }
+      },
+      {
+        "id": 150203,
+        "before": {
+          "posX": 61,
+          "curX": 61,
+          "fixX": 1229
+        },
+        "after": {
+          "posX": 60,
+          "curX": 60,
+          "fixX": 1209
+        }
+      },
+      {
+        "id": 150201,
+        "before": {
+          "posY": 31,
+          "curY": 31,
+          "fixY": 629
+        },
+        "after": {
+          "posY": 32,
+          "curY": 32,
+          "fixY": 649
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1305,
+    "map": 1511,
+    "nodes": [
+      {
+        "id": 151107,
+        "before": {
+          "posX": 28,
+          "curX": 28,
+          "fixX": 569
+        },
+        "after": {
+          "posX": 27,
+          "curX": 27,
+          "fixX": 549
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1305,
+    "map": 1521,
+    "nodes": [
+      {
+        "id": 152107,
+        "before": {
+          "posX": 28,
+          "curX": 28,
+          "fixX": 569
+        },
+        "after": {
+          "posX": 27,
+          "curX": 27,
+          "fixX": 549
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1306,
+    "map": 1531,
+    "nodes": [
+      {
+        "id": 153105,
+        "before": {
+          "posX": 89,
+          "curX": 89,
+          "fixX": 1789,
+          "posY": 24,
+          "curY": 24,
+          "fixY": 489,
+          "resetX": 89,
+          "resetY": 24
+        },
+        "after": {
+          "posX": 73,
+          "curX": 73,
+          "fixX": 1469,
+          "posY": 47,
+          "curY": 47,
+          "fixY": 949,
+          "resetX": 73,
+          "resetY": 47
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1306,
+    "map": 1532,
+    "nodes": [
+      {
+        "id": 153207,
+        "before": {
+          "posX": 57,
+          "curX": 57,
+          "fixX": 1149
+        },
+        "after": {
+          "posX": 56,
+          "curX": 56,
+          "fixX": 1129
+        }
+      },
+      {
+        "id": 153205,
+        "before": {
+          "posY": 50,
+          "curY": 50,
+          "fixY": 1009
+        },
+        "after": {
+          "posY": 51,
+          "curY": 51,
+          "fixY": 1029
+        }
+      },
+      {
+        "id": 153203,
+        "before": {
+          "posX": 54,
+          "curX": 54,
+          "fixX": 1089
+        },
+        "after": {
+          "posX": 53,
+          "curX": 53,
+          "fixX": 1069
+        }
+      },
+      {
+        "id": 153201,
+        "before": {
+          "posX": 33,
+          "curX": 33,
+          "fixX": 669
+        },
+        "after": {
+          "posX": 32,
+          "curX": 32,
+          "fixX": 649
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1307,
+    "map": 1551,
+    "nodes": [
+      {
+        "id": 155108,
+        "before": {
+          "posX": 50,
+          "curX": 50,
+          "fixX": 1009
+        },
+        "after": {
+          "posX": 49,
+          "curX": 49,
+          "fixX": 989
+        }
+      },
+      {
+        "id": 155105,
+        "before": {
+          "posX": 62,
+          "curX": 62,
+          "fixX": 1249
+        },
+        "after": {
+          "posX": 61,
+          "curX": 61,
+          "fixX": 1229
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1307,
+    "map": 1555,
+    "nodes": [
+      {
+        "id": 155509,
+        "before": {
+          "posX": 66,
+          "curX": 66,
+          "fixX": 1329
+        },
+        "after": {
+          "posX": 65,
+          "curX": 65,
+          "fixX": 1309
+        }
+      },
+      {
+        "id": 155505,
+        "before": {
+          "posX": 54,
+          "curX": 54,
+          "fixX": 1089
+        },
+        "after": {
+          "posX": 53,
+          "curX": 53,
+          "fixX": 1069
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1307,
+    "map": 1561,
+    "nodes": [
+      {
+        "id": 156108,
+        "before": {
+          "posX": 50,
+          "curX": 50,
+          "fixX": 1009
+        },
+        "after": {
+          "posX": 49,
+          "curX": 49,
+          "fixX": 989
+        }
+      },
+      {
+        "id": 156105,
+        "before": {
+          "posX": 62,
+          "curX": 62,
+          "fixX": 1249
+        },
+        "after": {
+          "posX": 61,
+          "curX": 61,
+          "fixX": 1229
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1307,
+    "map": 1565,
+    "nodes": [
+      {
+        "id": 156509,
+        "before": {
+          "posX": 66,
+          "curX": 66,
+          "fixX": 1329
+        },
+        "after": {
+          "posX": 65,
+          "curX": 65,
+          "fixX": 1309
+        }
+      },
+      {
+        "id": 156505,
+        "before": {
+          "posX": 54,
+          "curX": 54,
+          "fixX": 1089
+        },
+        "after": {
+          "posX": 53,
+          "curX": 53,
+          "fixX": 1069
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1308,
+    "map": 1572,
+    "nodes": [
+      {
+        "id": 157201,
+        "before": {
+          "posX": 35,
+          "curX": 35,
+          "fixX": 709
+        },
+        "after": {
+          "posX": 34,
+          "curX": 34,
+          "fixX": 689
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1308,
+    "map": 1582,
+    "nodes": [
+      {
+        "id": 158201,
+        "before": {
+          "posX": 35,
+          "curX": 35,
+          "fixX": 709
+        },
+        "after": {
+          "posX": 34,
+          "curX": 34,
+          "fixX": 689
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1402,
+    "map": 1612,
+    "nodes": [
+      {
+        "id": 161207,
+        "before": {
+          "posX": 54,
+          "curX": 54,
+          "fixX": 1089
+        },
+        "after": {
+          "posX": 53,
+          "curX": 53,
+          "fixX": 1069
+        }
+      },
+      {
+        "id": 161205,
+        "before": {
+          "posY": 25,
+          "curY": 25,
+          "fixY": 509
+        },
+        "after": {
+          "posY": 26,
+          "curY": 26,
+          "fixY": 529
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1403,
+    "map": 1631,
+    "nodes": [
+      {
+        "id": 163107,
+        "before": {
+          "posY": 30,
+          "curY": 30,
+          "fixY": 609
+        },
+        "after": {
+          "posY": 31,
+          "curY": 31,
+          "fixY": 629
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1403,
+    "map": 1632,
+    "nodes": [
+      {
+        "id": 163205,
+        "before": {
+          "posX": 62,
+          "curX": 62,
+          "fixX": 1249
+        },
+        "after": {
+          "posX": 61,
+          "curX": 61,
+          "fixX": 1229
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1404,
+    "map": 1652,
+    "nodes": [
+      {
+        "id": 165207,
+        "before": {
+          "posX": 65,
+          "curX": 65,
+          "fixX": 1309
+        },
+        "after": {
+          "posX": 64,
+          "curX": 64,
+          "fixX": 1289
+        }
+      },
+      {
+        "id": 165203,
+        "before": {
+          "posX": 41,
+          "curX": 41,
+          "fixX": 829
+        },
+        "after": {
+          "posX": 40,
+          "curX": 40,
+          "fixX": 809
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1404,
+    "map": 1662,
+    "nodes": [
+      {
+        "id": 166207,
+        "before": {
+          "posX": 65,
+          "curX": 65,
+          "fixX": 1309
+        },
+        "after": {
+          "posX": 64,
+          "curX": 64,
+          "fixX": 1289
+        }
+      },
+      {
+        "id": 166203,
+        "before": {
+          "posX": 41,
+          "curX": 41,
+          "fixX": 829
+        },
+        "after": {
+          "posX": 40,
+          "curX": 40,
+          "fixX": 809
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1405,
+    "map": 1672,
+    "nodes": [
+      {
+        "id": 167207,
+        "before": {
+          "posY": 26,
+          "curY": 26,
+          "fixY": 529
+        },
+        "after": {
+          "posY": 27,
+          "curY": 27,
+          "fixY": 549
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1406,
+    "map": 1692,
+    "nodes": [
+      {
+        "id": 169209,
+        "before": {
+          "posX": 66,
+          "curX": 66,
+          "fixX": 1329
+        },
+        "after": {
+          "posX": 65,
+          "curX": 65,
+          "fixX": 1309
+        }
+      },
+      {
+        "id": 169207,
+        "before": {
+          "posX": 71,
+          "curX": 71,
+          "fixX": 1429
+        },
+        "after": {
+          "posX": 70,
+          "curX": 70,
+          "fixX": 1409
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1407,
+    "map": 1712,
+    "nodes": [
+      {
+        "id": 171207,
+        "before": {
+          "posX": 54,
+          "curX": 54,
+          "fixX": 1089
+        },
+        "after": {
+          "posX": 53,
+          "curX": 53,
+          "fixX": 1069
+        }
+      },
+      {
+        "id": 171205,
+        "before": {
+          "posY": 29,
+          "curY": 29,
+          "fixY": 589
+        },
+        "after": {
+          "posY": 30,
+          "curY": 30,
+          "fixY": 609
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1501,
+    "map": 1732,
+    "nodes": [
+      {
+        "id": 173207,
+        "before": {
+          "posX": 74,
+          "curX": 74,
+          "fixX": 1489
+        },
+        "after": {
+          "posX": 73,
+          "curX": 73,
+          "fixX": 1469
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1501,
+    "map": 1742,
+    "nodes": [
+      {
+        "id": 174207,
+        "before": {
+          "posX": 74,
+          "curX": 74,
+          "fixX": 1489
+        },
+        "after": {
+          "posX": 73,
+          "curX": 73,
+          "fixX": 1469
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1502,
+    "map": 1751,
+    "nodes": [
+      {
+        "id": 175107,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 21,
+          "curX": 21,
+          "fixX": 429
+        }
+      },
+      {
+        "id": 175105,
+        "before": {
+          "posX": 65,
+          "curX": 65,
+          "fixX": 1309
+        },
+        "after": {
+          "posX": 64,
+          "curX": 64,
+          "fixX": 1289
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1502,
+    "map": 1752,
+    "nodes": [
+      {
+        "id": 175207,
+        "before": {
+          "posX": 64,
+          "curX": 64,
+          "fixX": 1289
+        },
+        "after": {
+          "posX": 63,
+          "curX": 63,
+          "fixX": 1269
+        }
+      },
+      {
+        "id": 175205,
+        "before": {
+          "posY": 45,
+          "curY": 45,
+          "fixY": 909
+        },
+        "after": {
+          "posY": 46,
+          "curY": 46,
+          "fixY": 929
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1503,
+    "map": 1771,
+    "nodes": [
+      {
+        "id": 177108,
+        "before": {
+          "posX": 82,
+          "curX": 82,
+          "fixX": 1649
+        },
+        "after": {
+          "posX": 81,
+          "curX": 81,
+          "fixX": 1629
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1503,
+    "map": 1772,
+    "nodes": [
+      {
+        "id": 177209,
+        "before": {
+          "posX": 81,
+          "curX": 81,
+          "fixX": 1629
+        },
+        "after": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        }
+      },
+      {
+        "id": 177201,
+        "before": {
+          "posY": 26,
+          "curY": 26,
+          "fixY": 529
+        },
+        "after": {
+          "posY": 27,
+          "curY": 27,
+          "fixY": 549
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1504,
+    "map": 1791,
+    "nodes": [
+      {
+        "id": 179108,
+        "before": {
+          "posX": 68,
+          "curX": 68,
+          "fixX": 1369
+        },
+        "after": {
+          "posX": 67,
+          "curX": 67,
+          "fixX": 1349
+        }
+      },
+      {
+        "id": 179105,
+        "before": {
+          "posX": 79,
+          "curX": 79,
+          "fixX": 1589
+        },
+        "after": {
+          "posX": 78,
+          "curX": 78,
+          "fixX": 1569
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1504,
+    "map": 1792,
+    "nodes": [
+      {
+        "id": 179209,
+        "before": {
+          "posX": 81,
+          "curX": 81,
+          "fixX": 1629
+        },
+        "after": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        }
+      },
+      {
+        "id": 179205,
+        "before": {
+          "posX": 60,
+          "curX": 60,
+          "fixX": 1209
+        },
+        "after": {
+          "posX": 59,
+          "curX": 59,
+          "fixX": 1189
+        }
+      },
+      {
+        "id": 179201,
+        "before": {
+          "posY": 29,
+          "curY": 29,
+          "fixY": 589
+        },
+        "after": {
+          "posY": 30,
+          "curY": 30,
+          "fixY": 609
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1505,
+    "map": 1812,
+    "nodes": [
+      {
+        "id": 181207,
+        "before": {
+          "posY": 22,
+          "curY": 22,
+          "fixY": 449
+        },
+        "after": {
+          "posY": 23,
+          "curY": 23,
+          "fixY": 469
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1505,
+    "map": 1822,
+    "nodes": [
+      {
+        "id": 182207,
+        "before": {
+          "posY": 22,
+          "curY": 22,
+          "fixY": 449
+        },
+        "after": {
+          "posY": 23,
+          "curY": 23,
+          "fixY": 469
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1506,
+    "map": 1832,
+    "nodes": [
+      {
+        "id": 183207,
+        "before": {
+          "posY": 49,
+          "curY": 49,
+          "fixY": 989
+        },
+        "after": {
+          "posY": 50,
+          "curY": 50,
+          "fixY": 1009
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1601,
+    "map": 1873,
+    "nodes": [
+      {
+        "id": 187307,
+        "before": {
+          "posY": 30,
+          "curY": 30,
+          "fixY": 609
+        },
+        "after": {
+          "posY": 31,
+          "curY": 31,
+          "fixY": 629
+        }
+      },
+      {
+        "id": 187301,
+        "before": {
+          "posY": 31,
+          "curY": 31,
+          "fixY": 629
+        },
+        "after": {
+          "posY": 32,
+          "curY": 32,
+          "fixY": 649
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 1602,
+    "map": 1893,
+    "nodes": [
+      {
+        "id": 189307,
+        "before": {
+          "posX": 53,
+          "curX": 53,
+          "fixX": 1069
+        },
+        "after": {
+          "posX": 52,
+          "curX": 52,
+          "fixX": 1049
+        }
+      },
+      {
+        "id": 189305,
+        "before": {
+          "posY": 32,
+          "curY": 32,
+          "fixY": 649
+        },
+        "after": {
+          "posY": 33,
+          "curY": 33,
+          "fixY": 669
+        }
+      },
+      {
+        "id": 189301,
+        "before": {
+          "posY": 31,
+          "curY": 31,
+          "fixY": 629
+        },
+        "after": {
+          "posY": 32,
+          "curY": 32,
+          "fixY": 649
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 8200,
+    "map": 8200,
+    "nodes": [
+      {
+        "id": 820001,
+        "before": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        },
+        "after": {
+          "posX": 79,
+          "curX": 79,
+          "fixX": 1589
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 8201,
+    "map": 8201,
+    "nodes": [
+      {
+        "id": 820101,
+        "before": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        },
+        "after": {
+          "posX": 79,
+          "curX": 79,
+          "fixX": 1589
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 8202,
+    "map": 8202,
+    "nodes": [
+      {
+        "id": 820201,
+        "before": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        },
+        "after": {
+          "posX": 79,
+          "curX": 79,
+          "fixX": 1589
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 8203,
+    "map": 8203,
+    "nodes": [
+      {
+        "id": 820301,
+        "before": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        },
+        "after": {
+          "posX": 79,
+          "curX": 79,
+          "fixX": 1589
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 8204,
+    "map": 8204,
+    "nodes": [
+      {
+        "id": 820401,
+        "before": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        },
+        "after": {
+          "posX": 79,
+          "curX": 79,
+          "fixX": 1589
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9003,
+    "map": 2051,
+    "nodes": [
+      {
+        "id": 205101,
+        "before": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509,
+          "posY": 24,
+          "curY": 24,
+          "fixY": 489
+        },
+        "after": {
+          "posX": 29,
+          "curX": 29,
+          "fixX": 589,
+          "posY": 22,
+          "curY": 22,
+          "fixY": 449
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9003,
+    "map": 2053,
+    "nodes": [
+      {
+        "id": 205301,
+        "before": {
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9003,
+    "map": 2054,
+    "nodes": [
+      {
+        "id": 205407,
+        "before": {
+          "posY": 64,
+          "curY": 64,
+          "fixY": 1289
+        },
+        "after": {
+          "posY": 65,
+          "curY": 65,
+          "fixY": 1309
+        }
+      },
+      {
+        "id": 205401,
+        "before": {
+          "posX": 78,
+          "curX": 78,
+          "fixX": 1569
+        },
+        "after": {
+          "posX": 77,
+          "curX": 77,
+          "fixX": 1549
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9004,
+    "map": 2071,
+    "nodes": [
+      {
+        "id": 207101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449,
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509,
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9004,
+    "map": 2072,
+    "nodes": [
+      {
+        "id": 207201,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449,
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509,
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9004,
+    "map": 2073,
+    "nodes": [
+      {
+        "id": 207301,
+        "before": {
+          "posX": 23,
+          "curX": 23,
+          "fixX": 469
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9004,
+    "map": 2074,
+    "nodes": [
+      {
+        "id": 207401,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 23,
+          "curX": 23,
+          "fixX": 469
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9004,
+    "map": 2075,
+    "nodes": [
+      {
+        "id": 207501,
+        "before": {
+          "posX": 71,
+          "curX": 71,
+          "fixX": 1429
+        },
+        "after": {
+          "posX": 70,
+          "curX": 70,
+          "fixX": 1409
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9005,
+    "map": 2111,
+    "nodes": [
+      {
+        "id": 211101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9005,
+    "map": 2114,
+    "nodes": [
+      {
+        "id": 211401,
+        "before": {
+          "posX": 50,
+          "curX": 50,
+          "fixX": 1009
+        },
+        "after": {
+          "posX": 49,
+          "curX": 49,
+          "fixX": 989
+        }
+      },
+      {
+        "id": 211403,
+        "before": {
+          "posY": 72,
+          "curY": 72,
+          "fixY": 1449
+        },
+        "after": {
+          "posY": 71,
+          "curY": 71,
+          "fixY": 1429
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9006,
+    "map": 2131,
+    "nodes": [
+      {
+        "id": 213106,
+        "before": {
+          "posX": 95,
+          "curX": 95,
+          "fixX": 1909,
+          "posY": 24,
+          "curY": 24,
+          "fixY": 489,
+          "resetX": 95,
+          "resetY": 24
+        },
+        "after": {
+          "posX": 70,
+          "curX": 70,
+          "fixX": 1409,
+          "posY": 34,
+          "curY": 34,
+          "fixY": 689,
+          "resetX": 70,
+          "resetY": 34
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9006,
+    "map": 2132,
+    "nodes": [
+      {
+        "id": 213205,
+        "before": {
+          "posX": 67,
+          "curX": 67,
+          "fixX": 1349
+        },
+        "after": {
+          "posX": 66,
+          "curX": 66,
+          "fixX": 1329
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9006,
+    "map": 2133,
+    "nodes": [
+      {
+        "id": 213301,
+        "before": {
+          "posX": 81,
+          "curX": 81,
+          "fixX": 1629
+        },
+        "after": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9007,
+    "map": 2153,
+    "nodes": [
+      {
+        "id": 215301,
+        "before": {
+          "posX": 57,
+          "curX": 57,
+          "fixX": 1149
+        },
+        "after": {
+          "posX": 56,
+          "curX": 56,
+          "fixX": 1129
+        }
+      },
+      {
+        "id": 215303,
+        "before": {
+          "posY": 77,
+          "curY": 77,
+          "fixY": 1549
+        },
+        "after": {
+          "posY": 76,
+          "curY": 76,
+          "fixY": 1529
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9008,
+    "map": 2171,
+    "nodes": [
+      {
+        "id": 217101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9008,
+    "map": 2172,
+    "nodes": [
+      {
+        "id": 217205,
+        "before": {
+          "posX": 82,
+          "curX": 82,
+          "fixX": 1649,
+          "posY": 81,
+          "curY": 81,
+          "fixY": 1629,
+          "resetX": 82,
+          "resetY": 81
+        },
+        "after": {
+          "posX": 77,
+          "curX": 77,
+          "fixX": 1549,
+          "posY": 68,
+          "curY": 68,
+          "fixY": 1369,
+          "resetX": 77,
+          "resetY": 68
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9008,
+    "map": 2173,
+    "nodes": [
+      {
+        "id": 217301,
+        "before": {
+          "posX": 67,
+          "curX": 67,
+          "fixX": 1349
+        },
+        "after": {
+          "posX": 66,
+          "curX": 66,
+          "fixX": 1329
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9009,
+    "map": 2191,
+    "nodes": [
+      {
+        "id": 219101,
+        "before": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509,
+          "posY": 12,
+          "curY": 12,
+          "fixY": 249
+        },
+        "after": {
+          "posX": 29,
+          "curX": 29,
+          "fixX": 589,
+          "posY": 34,
+          "curY": 34,
+          "fixY": 689
+        }
+      }
+    ],
+    "start": {
+      "before": [
+        25,
+        12
+      ],
+      "after": [
+        29,
+        34
+      ]
+    }
+  },
+  {
+    "campaign": 9010,
+    "map": 2211,
+    "nodes": [
+      {
+        "id": 221101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9010,
+    "map": 2213,
+    "nodes": [
+      {
+        "id": 221301,
+        "before": {
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9010,
+    "map": 2214,
+    "nodes": [
+      {
+        "id": 221401,
+        "before": {
+          "posX": 24,
+          "curX": 24,
+          "fixX": 489
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9010,
+    "map": 2215,
+    "nodes": [
+      {
+        "id": 221503,
+        "before": {
+          "posY": 70,
+          "curY": 70,
+          "fixY": 1409
+        },
+        "after": {
+          "posY": 69,
+          "curY": 69,
+          "fixY": 1389
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9011,
+    "map": 2232,
+    "nodes": [
+      {
+        "id": 223201,
+        "before": {
+          "posX": 19,
+          "curX": 19,
+          "fixX": 389,
+          "posY": 30,
+          "curY": 30,
+          "fixY": 609
+        },
+        "after": {
+          "posX": 38,
+          "curX": 38,
+          "fixX": 769,
+          "posY": 17,
+          "curY": 17,
+          "fixY": 349
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9011,
+    "map": 2233,
+    "nodes": [
+      {
+        "id": 223301,
+        "before": {
+          "posX": 69,
+          "curX": 69,
+          "fixX": 1389
+        },
+        "after": {
+          "posX": 68,
+          "curX": 68,
+          "fixX": 1369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9012,
+    "map": 2252,
+    "nodes": [
+      {
+        "id": 225201,
+        "before": {
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9012,
+    "map": 2253,
+    "nodes": [
+      {
+        "id": 225301,
+        "before": {
+          "posX": 73,
+          "curX": 73,
+          "fixX": 1469
+        },
+        "after": {
+          "posX": 72,
+          "curX": 72,
+          "fixX": 1449
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9013,
+    "map": 2271,
+    "nodes": [
+      {
+        "id": 227103,
+        "before": {
+          "posY": 79,
+          "curY": 79,
+          "fixY": 1589
+        },
+        "after": {
+          "posY": 78,
+          "curY": 78,
+          "fixY": 1569
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9104,
+    "map": 2081,
+    "nodes": [
+      {
+        "id": 208101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449,
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509,
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9104,
+    "map": 2082,
+    "nodes": [
+      {
+        "id": 208201,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449,
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509,
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9104,
+    "map": 2083,
+    "nodes": [
+      {
+        "id": 208301,
+        "before": {
+          "posX": 23,
+          "curX": 23,
+          "fixX": 469
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9104,
+    "map": 2084,
+    "nodes": [
+      {
+        "id": 208401,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 23,
+          "curX": 23,
+          "fixX": 469
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9104,
+    "map": 2085,
+    "nodes": [
+      {
+        "id": 208501,
+        "before": {
+          "posX": 71,
+          "curX": 71,
+          "fixX": 1429
+        },
+        "after": {
+          "posX": 70,
+          "curX": 70,
+          "fixX": 1409
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9105,
+    "map": 2121,
+    "nodes": [
+      {
+        "id": 212101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9105,
+    "map": 2124,
+    "nodes": [
+      {
+        "id": 212401,
+        "before": {
+          "posX": 50,
+          "curX": 50,
+          "fixX": 1009
+        },
+        "after": {
+          "posX": 49,
+          "curX": 49,
+          "fixX": 989
+        }
+      },
+      {
+        "id": 212403,
+        "before": {
+          "posY": 72,
+          "curY": 72,
+          "fixY": 1449
+        },
+        "after": {
+          "posY": 71,
+          "curY": 71,
+          "fixY": 1429
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9106,
+    "map": 2141,
+    "nodes": [
+      {
+        "id": 214106,
+        "before": {
+          "posX": 95,
+          "curX": 95,
+          "fixX": 1909,
+          "posY": 24,
+          "curY": 24,
+          "fixY": 489,
+          "resetX": 95,
+          "resetY": 24
+        },
+        "after": {
+          "posX": 70,
+          "curX": 70,
+          "fixX": 1409,
+          "posY": 34,
+          "curY": 34,
+          "fixY": 689,
+          "resetX": 70,
+          "resetY": 34
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9106,
+    "map": 2142,
+    "nodes": [
+      {
+        "id": 214205,
+        "before": {
+          "posX": 67,
+          "curX": 67,
+          "fixX": 1349
+        },
+        "after": {
+          "posX": 66,
+          "curX": 66,
+          "fixX": 1329
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9106,
+    "map": 2143,
+    "nodes": [
+      {
+        "id": 214301,
+        "before": {
+          "posX": 81,
+          "curX": 81,
+          "fixX": 1629
+        },
+        "after": {
+          "posX": 80,
+          "curX": 80,
+          "fixX": 1609
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9107,
+    "map": 2163,
+    "nodes": [
+      {
+        "id": 216301,
+        "before": {
+          "posX": 57,
+          "curX": 57,
+          "fixX": 1149
+        },
+        "after": {
+          "posX": 56,
+          "curX": 56,
+          "fixX": 1129
+        }
+      },
+      {
+        "id": 216303,
+        "before": {
+          "posY": 77,
+          "curY": 77,
+          "fixY": 1549
+        },
+        "after": {
+          "posY": 76,
+          "curY": 76,
+          "fixY": 1529
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9108,
+    "map": 2181,
+    "nodes": [
+      {
+        "id": 218101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9108,
+    "map": 2182,
+    "nodes": [
+      {
+        "id": 218205,
+        "before": {
+          "posY": 81,
+          "curY": 81,
+          "fixY": 1629,
+          "resetX": 82,
+          "resetY": 81
+        },
+        "after": {
+          "posY": 66,
+          "curY": 66,
+          "fixY": 1329,
+          "resetX": 77,
+          "resetY": 68
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9108,
+    "map": 2183,
+    "nodes": [
+      {
+        "id": 218301,
+        "before": {
+          "posX": 67,
+          "curX": 67,
+          "fixX": 1349
+        },
+        "after": {
+          "posX": 66,
+          "curX": 66,
+          "fixX": 1329
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9109,
+    "map": 2201,
+    "nodes": [
+      {
+        "id": 220101,
+        "before": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509,
+          "posY": 12,
+          "curY": 12,
+          "fixY": 249
+        },
+        "after": {
+          "posX": 29,
+          "curX": 29,
+          "fixX": 589,
+          "posY": 34,
+          "curY": 34,
+          "fixY": 689
+        }
+      }
+    ],
+    "start": {
+      "before": [
+        25,
+        12
+      ],
+      "after": [
+        29,
+        34
+      ]
+    }
+  },
+  {
+    "campaign": 9110,
+    "map": 2221,
+    "nodes": [
+      {
+        "id": 222101,
+        "before": {
+          "posX": 22,
+          "curX": 22,
+          "fixX": 449
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9110,
+    "map": 2223,
+    "nodes": [
+      {
+        "id": 222301,
+        "before": {
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9110,
+    "map": 2224,
+    "nodes": [
+      {
+        "id": 222401,
+        "before": {
+          "posX": 24,
+          "curX": 24,
+          "fixX": 489
+        },
+        "after": {
+          "posX": 25,
+          "curX": 25,
+          "fixX": 509
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9110,
+    "map": 2225,
+    "nodes": [
+      {
+        "id": 222503,
+        "before": {
+          "posY": 70,
+          "curY": 70,
+          "fixY": 1409
+        },
+        "after": {
+          "posY": 69,
+          "curY": 69,
+          "fixY": 1389
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9111,
+    "map": 2242,
+    "nodes": [
+      {
+        "id": 224201,
+        "before": {
+          "posX": 19,
+          "curX": 19,
+          "fixX": 389,
+          "posY": 30,
+          "curY": 30,
+          "fixY": 609
+        },
+        "after": {
+          "posX": 38,
+          "curX": 38,
+          "fixX": 769,
+          "posY": 17,
+          "curY": 17,
+          "fixY": 349
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9111,
+    "map": 2243,
+    "nodes": [
+      {
+        "id": 224301,
+        "before": {
+          "posX": 69,
+          "curX": 69,
+          "fixX": 1389
+        },
+        "after": {
+          "posX": 68,
+          "curX": 68,
+          "fixX": 1369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9112,
+    "map": 2262,
+    "nodes": [
+      {
+        "id": 226201,
+        "before": {
+          "posY": 19,
+          "curY": 19,
+          "fixY": 389
+        },
+        "after": {
+          "posY": 18,
+          "curY": 18,
+          "fixY": 369
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9112,
+    "map": 2263,
+    "nodes": [
+      {
+        "id": 226301,
+        "before": {
+          "posX": 73,
+          "curX": 73,
+          "fixX": 1469
+        },
+        "after": {
+          "posX": 72,
+          "curX": 72,
+          "fixX": 1449
+        }
+      }
+    ]
+  },
+  {
+    "campaign": 9113,
+    "map": 2281,
+    "nodes": [
+      {
+        "id": 228103,
+        "before": {
+          "posY": 79,
+          "curY": 79,
+          "fixY": 1589
+        },
+        "after": {
+          "posY": 78,
+          "curY": 78,
+          "fixY": 1569
+        }
+      }
+    ]
+  }
+]
