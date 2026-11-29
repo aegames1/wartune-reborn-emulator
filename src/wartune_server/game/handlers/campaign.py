@@ -791,9 +791,19 @@ def _start_battle(
             if m.snapshot is not None and m.campaign is not None:
                 await _battle_over(m, battle, camp, won, mate=True)
 
+    catacombs = mz.kind_of(c.map_id) == mz.CATACOMBS
+    if catacombs:
+        # The generated maze encounters contain only enemies (livingIds 4+).
+        # Use the normal solo hero formation and reserve 2/3 for actual troops.
+        spec = spec | {"player": spec["player"] | {"pos": 4}}
+    hero = player_hero(s, spec, boosted(s))
+    if catacombs:
+        slots = [dict(unit, livingId=i) for i, unit in enumerate(hero.army or (), 2)]
+        spec = spec | {"soldiers": [*slots, *spec["soldiers"]]}
+
     s.battle = Battle(
         spec,
-        player_hero(s, spec, boosted(s)),
+        hero,
         s.ctx.templates,
         s.ctx.clock,
         send,

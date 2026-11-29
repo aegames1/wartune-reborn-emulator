@@ -9,7 +9,7 @@ import pytest
 
 from tests.game.harness import Game, logged_in
 from tests.test_end_to_end import TEMPLATES
-from wartune_server.domain.models import Item, PlayerSnapshot
+from wartune_server.domain.models import Item, Pawn, PlayerSnapshot
 from wartune_server.game import battle as battle_mod
 from wartune_server.game import maze as mz
 from wartune_server.game import sweep as sw
@@ -93,6 +93,46 @@ async def test_start_luta_portal_e_varredura(tmp_path: Path, monkeypatch: pytest
 
         g.client.send(8296, pb.EnterTowerInfoMsg(campaignId=8001, chooseIndex=1))  # já dentro: nada
         assert 4205 not in [p.code for p in await g.idle()]
+
+
+@pytest.mark.parametrize("floor,hero_pos,troop_pos", [(1, 1, 3), (5, 3, 1)])
+async def test_catacombs_uses_deployed_troops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, floor: int, hero_pos: int, troop_pos: int
+) -> None:
+    async with logged_in(tmp_path, novice=READY) as g:
+        snap = _snap(g)
+        assert snap.leader is not None
+        snap.leader.fight_pos = hero_pos
+        pawn = next((p for p in snap.pawns if p.template_id == 10101), None)
+        if pawn is None:
+            pawn = Pawn(g.user_id, 10101)
+            snap.pawns.append(pawn)
+        for other in snap.pawns:
+            other.army_count = 0
+        pawn.army_count, pawn.castle_count, pawn.fight_pos = 100, 200, troop_pos
+        await g.server.services.characters.save(snap.leader, *snap.pawns)
+        _set(g, mz.Tower(index=floor, record=60))
+        g.client.send(8296, pb.EnterTowerInfoMsg(campaignId=8001, chooseIndex=0))
+        await g.idle()
+
+        async def win(battle: battle_mod.Battle) -> bool:
+            for unit in battle.units:
+                if unit.side != 1:
+                    unit.hp = 0
+            return True
+
+        monkeypatch.setattr(battle_mod.Battle, "_fight", win)
+        g.client.send(5125, pb.CampaignReqMsg(paraInt1=(8000 + floor) * 100 + 2, paraBool1=True))
+        prep = pb.BattlePrepareMsg.FromString((await g.until(157))[-1].body)
+        hero = next(h for h in prep.heros if h.userId == g.user_id)
+        troops = [u for u in prep.soldiers if u.side == 1]
+        assert (hero.pos, hero.pawnTempId) == (hero_pos + 3, 10101)
+        assert [(u.livingId, u.tempId, u.pos) for u in troops] == [
+            (2, 10101, troop_pos), (3, 10101, troop_pos + 6)
+        ]
+        ids = [u.livingId for u in [*prep.heros, *prep.soldiers]]
+        assert len(ids) == len(set(ids))
+        await g.fight(prep)
 
 
 async def test_varredura_do_labirinto(tmp_path: Path) -> None:
