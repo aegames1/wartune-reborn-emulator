@@ -127,7 +127,8 @@ async def test_entrar_e_sair_do_chefe_com_dois_jogadores(tmp_path: Path, exit_co
         b.client.send(exit_code, pb.RoomExitMsg())
         packets = await b.idle()
         [mine] = [pb.CampaignExitMsg.FromString(p.body) for p in packets if p.code == 22]
-        assert 4606 in [p.code for p in packets]
+        assert 4595 in [p.code for p in packets]
+        assert 4606 not in [p.code for p in packets]
         [theirs] = [pb.CampaignExitMsg.FromString(p.body) for p in await g.idle() if p.code == 22]
         assert mine.playerId == theirs.playerId == b.user_id and mine.result == 1
         bs = g.server.online.get(b.user_id)

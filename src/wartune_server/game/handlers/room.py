@@ -401,7 +401,7 @@ async def exit_room(s: GameSession, _: pb.RoomExitMsg) -> None:
     from .worldboss import leave_boss
 
     if leave_boss(s):
-        space.back(s)
+        space.enter(s)
         return
     leave_room(s)
 
