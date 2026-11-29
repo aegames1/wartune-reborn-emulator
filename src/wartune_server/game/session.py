@@ -153,6 +153,7 @@ class GameSession:
         self.army_tick: int | None = None  # janela de 5 min do último 150/4434 (handlers.player._army_refresh)
         self.rate_tick: int | None = None  # janela de 5 min do último 4247 (handlers.events.rate_refresh)
         self.balen_leed_sent = False  # o handler já contou o leed 15 do gasto de diamante deste pedido
+        self.first_charge = False  # Special Pack: lifetime recharges >= 500
         self.fam_paid_at: datetime | None = None  # último tique de EXP da árvore pago a esta sessão
         self.fam_batch: int | None = None  # leva de coletas já mostrada (game/fam.collect_batch)
         self.fam_lords: tuple[datetime, int] | None = None  # (chamada, leva) do Master Treasure Thief já mostrada

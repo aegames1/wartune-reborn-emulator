@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from types import TracebackType
 from typing import Any, Self
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..domain.models import (
@@ -69,6 +69,31 @@ class SqlAccountRepository(_Repo):
 
     async def by_username(self, username: str) -> Account | None:
         return await self._s.scalar(select(Account).where(Account.username == username))  # type: ignore[arg-type]
+
+
+    async def lifetime_recharged(self, account_id: int) -> int:
+        c: Any = Character
+        ledger: Any = CashLedger
+        query = select(func.coalesce(func.sum(ledger.delta_point), 0)).select_from(ledger).join(
+            c, c.id == ledger.character_id
+        ).where(c.account_id == account_id, ledger.reason == "recharge", ledger.delta_point > 0)
+        return int(await self._s.scalar(query) or 0)
+
+    async def claim_special_pack(self, account_id: int) -> bool:
+        """Reserve the one-time account reward in the same transaction as its mail."""
+        a: Any = Account
+        result: Any = await self._s.execute(
+            update(a).where(a.id == account_id, a.special_pack_sent.is_(False)).values(special_pack_sent=True)
+        )
+        if result.rowcount != 1:
+            return False
+        # The old local GM script already mailed this exact pack to some characters.
+        e: Any = EventState
+        c: Any = Character
+        legacy = select(e.id).join(c, c.id == e.character_id).where(
+            c.account_id == account_id, e.key == "gm:legendary_jewelry_debuts", e.value != 0
+        ).limit(1)
+        return await self._s.scalar(legacy) is None
 
 
 class SqlPlayTicketRepository(_Repo):

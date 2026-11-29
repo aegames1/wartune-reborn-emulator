@@ -112,6 +112,7 @@ def player_info(s: GameSession, snap: PlayerSnapshot) -> pb.PlayerMsg:
     copies = snap.character.multi_copies(rules.copies_base(s.ctx.templates), now)  # o oficial não manda 4240 no login
     msg = b.player_msg(snap, fighting, now, rules.quest_bitmap(snap), copies, mine[0] if mine else None)
     events.fill_player(msg, snap, s.ctx.clock.now())
+    msg.firstCharge = s.first_charge
     cfg = s.ctx.world.settings.get("arena_party") or {}
     amethyst = ev.peek(snap, rewards.AMETHYST_KEY)
     msg.mineScore = amethyst.value if amethyst else 0  # playerInfo.mineral (loja de Amethyst)
@@ -190,6 +191,9 @@ async def socket_login(s: GameSession, msg: pb.LoginReqMsg) -> None:
     if touched := events.touch_login(snap, s.ctx.clock.now()):
         await s.ctx.characters.save(*touched, *events.devotion_quests(s))  # o 112 vem no 8224 (user)
 
+    from ..first_charge import refresh as refresh_first_charge
+
+    await refresh_first_charge(s, push=False)
     s.send(S_LOGIN_OK)
     _send(s, S_PLAYER_INFO, player_info(s, snap))
     _send(s, S_ARMY, army(s, snap)[0])

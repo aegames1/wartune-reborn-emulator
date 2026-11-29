@@ -42,6 +42,7 @@ class Account:
     id: int | None = None
     last_login_at: datetime | None = None
     banned: bool = False
+    special_pack_sent: bool = False
 
 
 @dataclass(eq=False)

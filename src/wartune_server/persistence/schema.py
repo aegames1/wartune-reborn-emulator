@@ -134,6 +134,7 @@ accounts = Table(
     Column("created_at", UTCDateTime, nullable=False),
     Column("last_login_at", UTCDateTime),
     Column("banned", Boolean, nullable=False, default=False, server_default="0"),
+    _bool("special_pack_sent"),
 )
 
 play_tickets = Table(

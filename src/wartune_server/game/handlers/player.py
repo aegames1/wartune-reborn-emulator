@@ -258,6 +258,9 @@ async def synchronized_time(s: GameSession, _: object) -> None:
         _army_refresh(s, now)
         rate_refresh(s, now)
     s.send(S_TIME, pb.SynchronizedTimeMsg(sysCurtime=b.fmt_time(gameday.local(now))))
+    from ..first_charge import refresh as refresh_first_charge
+
+    await refresh_first_charge(s)
     roll_monsters(s)
     if s.snapshot is not None and s.snapshot.castle is not None:
         await refresh(s, push=True)
