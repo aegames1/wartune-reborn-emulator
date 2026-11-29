@@ -195,11 +195,25 @@ def reachable(tiles, start):
 def repair_positions(entry, tiles):
     """Keep valid positions; move unreachable or overlapping nodes without changing encounter IDs."""
     tiles = [(x, y) for x, y in tiles if 0 <= x < 100 and 0 <= y < 100]
-    start = _near(tiles, *entry["start"])
-    entry["start"] = list(start)
-    component = reachable(tiles, start)
-    occupied = {start}
     nodes = entry.get("nodes", [])
+    required = 1 + sum(n["masterType"] != 40 for n in nodes)
+    remaining = set(tiles)
+    candidates = []
+    sizes = []
+    while remaining:
+        component = reachable(remaining, min(remaining))
+        remaining -= component
+        sizes.append(len(component))
+        if len(component) >= required:
+            start = _near(component, *entry["start"])
+            candidates.append((start, component))
+    if not candidates:
+        raise ValueError(f"Need {required} reachable tiles; component sizes: {sorted(sizes, reverse=True)[:10]}")
+    ox, oy = entry["start"]
+    start, component = min(candidates, key=lambda c: (
+        (c[0][0] - ox) ** 2 + (c[0][1] - oy) ** 2, c[0]))
+    entry["start"] = list(start)
+    occupied = {start}
     # Reserve valid positions before moving invalid nodes, including hidden encounters.
     move = []
     for node in nodes:
