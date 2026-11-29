@@ -95,6 +95,28 @@ needs_templates = pytest.mark.skipif(not TEMPLATES.exists(), reason="precisa de 
 
 
 @needs_templates
+def test_boss_living_ids_are_unique_with_player_troops() -> None:
+    from wartune_server.domain.models import Pawn
+    from wartune_server.game.handlers import singlepass
+
+    templates = _templates()
+    snap = SimpleNamespace(pawns=[Pawn(1, 10101, castle_count=738, army_count=162)], buildings=[])
+    session: Any = SimpleNamespace(snapshot=snap, ctx=SimpleNamespace(templates=templates))
+    spec = singlepass.boss_spec(session, {"TemplateId": "1011", "Live": "750"}, 750, 32)
+    b, _ = _battle(templates=templates, **spec)
+    prepare = b.prepare_msg()
+    roles = [*prepare.soldiers, *prepare.heros, *prepare.pets]
+    assert len(prepare.soldiers) == 2
+    assert len(roles) == len({role.livingId for role in roles}) == 4
+    assert {role.livingId for role in roles if role.side == 1} == {1, 2, 3}
+    boss = next(role for role in prepare.heros if role.side == 2)
+    assert boss.hp == 750 and singlepass.boss_left(b) == 750
+    _unit(b, boss.livingId).hp = 0
+    assert singlepass.boss_left(b) == 0
+    assert all(_unit(b, living_id).alive for living_id in (1, 2, 3))
+
+
+@needs_templates
 def test_passiva_vira_buffer_no_157_e_da_furia_por_golpe() -> None:
     b, sent = _battle()
     hero = next(h for h in b.prepare_msg().heros if h.livingId == 3)

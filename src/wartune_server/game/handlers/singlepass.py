@@ -45,7 +45,7 @@ CAMPAIGN = 40001  # SinglePassModel.CAMPAIGN_TEMPLATE_ID
 BATTLE_TYPE = 293  # BattleResultHandler: volta ao Sky Trails / abre o SinglePassVicotyResultView
 PROP, BUGLE = 3140001, 3150001  # SinglePassModel.PROP_TEMPLATE_ID / BUGLE_TEMPLATE_ID
 PER_AREA, AREAS, JUDGE_MAX, BUGLES = 10, 10, 5, 2  # SinglePassModel: TOLLGATE_PER_FLOOR, MAX_FLOOR, JUDGE_MAX, 2
-BOSS_LIVING = 1
+BOSS_LIVING = 4  # IDs 1 and 2 are reserved for friendly troops, 3 for the player hero.
 
 
 def stage(templates: GameTemplates, campaign: int, index: int) -> Row | None:
