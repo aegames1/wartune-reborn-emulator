@@ -1414,6 +1414,64 @@ def _enter_dungeon(
     return rows
 
 
+def _checkpoint(s: GameSession, camp: int) -> bool:
+    """Shadow Stone groups: distinct party members occupy all linked stones."""
+    c = _map(s)
+    node = c.node(camp)
+    if node is None or node["masterType"] != PANDORA or node["sonType"] != 2346:
+        return False
+    barrier = c.node(int(node.get("param1", 0)))
+    if barrier is None or barrier["masterType"] != cm.TRIGGER:
+        return False
+    required = [int(x) for x in str(barrier.get("param3", "")).split("|") if x.isdigit()]
+    if camp not in required or len(set(required)) < 2 or any(
+        c.node(p) is None or c.nodes[p]["sonType"] != 2346 for p in required
+    ):
+        return False
+    if barrier["state"] != NORMAL:
+        return True
+    room = s.ctx.rooms.of(s.player_id)
+    if room is None or room.type != PVE or room.state != PLAYING:
+        return False
+    participants = [s, *mates(s)]
+    occupied = {camp: s.player_id}
+    for mate in participants[1:]:
+        m = mate.campaign
+        if m is None:
+            continue
+        for p in required:
+            stone = c.nodes[p]
+            if p not in occupied and max(abs(m.pos[0] - stone["posX"]), abs(m.pos[1] - stone["posY"])) <= 2:
+                occupied[p] = mate.player_id
+                break
+    bots = iter(room.companions)
+    for p in required:
+        if p not in occupied:
+            pid = next(bots, None)
+            if pid is not None:
+                occupied[p] = pid
+    if len(occupied) != len(required):
+        return False
+    for other in participants:
+        local = other.campaign
+        if local is None or local.node(barrier["campDataId"]) is None:
+            continue
+        for p, pid in occupied.items():
+            # Synthetic companions have no map entity: do not send their army IDs.
+            if pid not in room.companions:
+                _send(other, S_NODE_STAND, pb.PlayerNodeStateMsg(
+                    mapId=local.map_id, nodeId=p, isStand=True, armyId=pid,
+                ))
+        target = local.nodes[barrier["campDataId"]]
+        if target["state"] == NORMAL:
+            _send(other, S_MOVIE, pb.PlayerMovieMsg(
+                movieTargetType=0, targetId=target["nodeId"], movieType="DISAPPEARD", delay=0,
+            ))
+            _node_update(other, target["campDataId"], DONE, fresh=True)
+            _send(other, S_ALERT, pb.ChatChannelMsg(channel=7, encodeMsg="The Shadow Stones have opened the gate."))
+    return True
+
+
 async def _dungeon_arrive(s: GameSession, camp: int, node: dict[str, Any]) -> None:
     c = _map(s)
     if c.quarry:  # (visto) inglesa #1841-#1843: a pilha responde 143 COLLECTION com o nodeId; o 5032 colhe
@@ -1446,6 +1504,8 @@ async def _dungeon_arrive(s: GameSession, camp: int, node: dict[str, Any]) -> No
         assert c.content is not None
         if rows := _enter_dungeon(s, c.content, int(target), c.run, PORTAL_ENTER):
             await s.ctx.characters.save(*rows)
+    elif _checkpoint(s, camp):
+        return
     elif (plot := c.part("plots", camp)) is not None:
         _send_plot(s, plot)  # Karlan (#2666-#2667, um 138 por 5125); a luta vem no 5032 do fim do diálogo
     elif (switch := c.part("switches", camp)) is not None and node["state"] == NORMAL:
