@@ -4,8 +4,9 @@ guia de 7 dias (8749) e atividade diária "leed" (8234/8235/8322/8518). Regras e
 
 from __future__ import annotations
 
-import json
+import asyncio
 import calendar
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
@@ -13,6 +14,7 @@ from ...domain import gameday
 from ...domain.models import BagType, EventState, PlayerSnapshot, Quest, StarBag
 from ...protocol.messages import wartune_pb2 as pb
 from ...templates.repository import Row
+from .. import arena as ar
 from .. import bag, castle, guild, rewards, rules, titles, torres
 from .. import events as ev
 from ..builders import login as b
@@ -255,6 +257,7 @@ def titles_msg(s: GameSession) -> pb.AppellsMsg:
     # itens (22, 39, 203) e montarias (202: "Collect the mount Kitty UFO")
     owned = titles.owned_templates(snap, s.ctx.clock.now())
     extra = titles.counters(snap) | titles.rank_positions(snap) | s.title_ranks
+    extra[titles.SYLPH_ARENA] = titles.sylph_position(snap, s.ctx.clock.now())
     return titles.appells_msg(snap.character, s.ctx.templates, owned, extra)
 
 
@@ -264,6 +267,63 @@ def push_title_progress(s: GameSession) -> None:
         send_titles(s)
         _army(s)
         _player(s)
+
+
+_SYLPH_TITLE_LOCK = asyncio.Lock()
+
+
+async def refresh_sylph_titles(s: GameSession, *, notify: bool = False) -> None:
+    """Persist only the weekly top three, and revoke previous holders.
+
+    Rebuild from actual attack logs, including battles before this patch.
+    Offline holders are updated too. The week marker prevents old bonuses
+    from surviving rollover even before the next refresh.
+    """
+    snap, ctx = s.snapshot, s.ctx
+    if snap is None:
+        return
+    async with _SYLPH_TITLE_LOCK:
+        now, server = ctx.clock.now(), snap.character.server_id
+        week = ar.week(now)
+
+        async def query(uow):  # type: ignore[no-untyped-def]
+            return (
+                await uow.arena.pet_week_logs(server, titles.sylph_week_start(now), now),
+                await uow.events.by_prefix(server, titles.SYLPH_RANK_KEY),
+            )
+
+        logs, old_rows = await ctx.characters.read(query)
+        ranks = titles.sylph_week_ranks(logs, now)
+        old = {row.character_id: row for row in old_rows if row.key == titles.SYLPH_RANK_KEY}
+        changed: list[EventState] = []
+        online: list[GameSession] = []
+        for cid in sorted(set(ranks) | set(old)):
+            rank = ranks.get(cid, 0)
+            st = old.get(cid)
+            session = ctx.online.get(cid)
+            if session is not None and session.snapshot is not None:
+                cached = ev.peek(session.snapshot, titles.SYLPH_RANK_KEY)
+                if cached is not None:
+                    st = cached
+                elif st is not None:
+                    session.snapshot.events.append(st)
+                elif rank:
+                    st = ev.state(session.snapshot, titles.SYLPH_RANK_KEY, now)
+            if st is None:
+                st = EventState(cid, titles.SYLPH_RANK_KEY, now)
+            if st.value == rank and st.text == week:
+                continue
+            if not rank and not st.value:
+                continue
+            st.value, st.text, st.updated_at = rank, week, now
+            changed.append(st)
+            if session is not None:
+                online.append(session)
+        if changed:
+            await ctx.characters.save(*changed)
+        if notify:
+            for session in online:
+                push_title_progress(session)
 
 
 async def title_ranks(s: GameSession) -> None:
@@ -314,6 +374,8 @@ async def title_ranks(s: GameSession) -> None:
         )
         pos[kind] = _pos([st.character_id for st in rows], me)
     s.title_ranks = pos
+    if snap.character.grades >= titles.TITLE_LEVEL:
+        await refresh_sylph_titles(s)
     if snap.character.grades >= titles.TITLE_LEVEL:
         st = ev.state(snap, titles.RANK_CACHE, now)
         if st.id is None or titles.rank_positions(snap) != pos:

@@ -10,13 +10,14 @@ a contribuição da guilda); o turco mostra 384 nos de Honor (CondtionType 7, o 
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Mapping
-from datetime import UTC, datetime
+from collections.abc import Collection, Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 
-from ..domain.models import Character, EventState, PlayerSnapshot
+from ..domain.models import ChallengeLog, Character, EventState, PlayerSnapshot
 from ..protocol.messages import wartune_pb2 as pb
 from ..templates.repository import GameTemplates, Row
 from ..templates.title_bonuses import TITLE_LEVEL
+from . import arena as ar
 from . import events as ev
 from . import maze as mz
 from . import rules
@@ -52,12 +53,13 @@ RANKED = (
 # posição sai de todas as linhas do servidor. shortcut: quem não entra fica com a última pontuação gravada
 RANK_KEYS = {HONOR_RANK: "rank:honor", CHARM_RANK: "rank:charm", MOUNT_RANK: "rank:mount", SYLPH_RANK: "rank:sylph"}
 BOSS_BLOW, GUILD_MASTER = "11", "12"  # "Struck the fatal blow to the World BOSS"; líder da guilda vencedora da guerra
-EXACT = (FISH, GEMS)
+EXACT = (FISH, GEMS, SYLPH_ARENA)
 OWN_ONE = ("39", "202")  # ter o item/montaria ``Para`` ("Collect the mount Kitty UFO to activate the title")
 OWN_SET = (OWN_ITEM, "203")  # ter todos os itens de ``Para``
 # eventos dos contadores sem coluna própria (EventState.value, para sempre)
 GUILD_WAR_WINS, GUILD_WAR_LOSSES = "guildwar:win", "guildwar:lose"  # matchWin/matchFailed da lista de membros
 WILD_PREFIX = "title:wild:"
+SYLPH_RANK_KEY = "title:sylph_week_rank"
 KEYS = {
     ALTAR: "title:altar_kills",
     ARENA_WINS: "title:arena_wins",
@@ -103,6 +105,32 @@ def count_wild(
     st.value += 1
     st.updated_at = now
     return st
+
+
+def sylph_week_start(now: datetime) -> datetime:
+    """Same ISO week boundary as arena.week (not the daily 05:00 reset)."""
+    return (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def sylph_week_ranks(logs: Sequence[ChallengeLog], now: datetime) -> dict[int, int]:
+    """Replay persisted weekly attack results, with the arena's zero floor.
+
+    Defenders' history entries do not affect points. Break ties by character ID,
+    like pet_board. Zero-point players do not qualify.
+    """
+    start = sylph_week_start(now)
+    scores: dict[int, int] = {}
+    for log in sorted(logs, key=lambda row: (row.created_at, row.id or 0)):
+        if log.kind != ar.PETS or not log.is_attack or not start <= log.created_at <= now:
+            continue
+        scores[log.character_id] = max(0, scores.get(log.character_id, 0) + log.rank)
+    ranked = sorted((cid for cid, score in scores.items() if score > 0), key=lambda cid: (-scores[cid], cid))
+    return {cid: pos for pos, cid in enumerate(ranked[:3], 1)}
+
+
+def sylph_position(snap: PlayerSnapshot, now: datetime) -> int:
+    st = ev.peek(snap, SYLPH_RANK_KEY)
+    return st.value if st is not None and st.text == ar.week(now) else 0
 
 
 def counters(snap: PlayerSnapshot) -> dict[str, int]:
@@ -188,8 +216,9 @@ def stat_bonuses(snap: PlayerSnapshot, templates: GameTemplates, now: datetime |
     c = snap.character
     if c.grades < TITLE_LEVEL:
         return []
-    extra = counters(snap) | rank_positions(snap)
-    owned = owned_templates(snap, now or datetime.now(UTC))
+    now = now or datetime.now(UTC)
+    extra = counters(snap) | rank_positions(snap) | {SYLPH_ARENA: sylph_position(snap, now)}
+    owned = owned_templates(snap, now)
     job = rules.job_type(c.job)
     result: list[Row] = []
     for row in templates.rows("AppellInfos"):

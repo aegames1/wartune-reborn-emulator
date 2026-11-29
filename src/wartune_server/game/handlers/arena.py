@@ -683,6 +683,9 @@ async def _pet_over(s: GameSession, won: bool, target: int, name: str) -> None:
     # (só turco: peri_turnuvasi #53) {keys "pet", keyData 1, changeTime} entre o 112 e o 140
     s.send(S_CLICK_ADD, pb.ClickDatasRspMsg(info=[click_info(clicked)]))
     s.send(S_MAP_SYNC, map_sync(s, ARMY_IDLE))
+    from .events import refresh_sylph_titles
+
+    await refresh_sylph_titles(s, notify=True)
     if delta:
         text = f"Points  {delta:+d}"  # (só turco: "Puan  +5"; "Points" por dedução)
         s.send(S_CHAT, pb.ChatChannelMsg(channel=3, encodeMsg=text))
