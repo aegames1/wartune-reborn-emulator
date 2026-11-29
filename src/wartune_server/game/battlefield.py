@@ -50,10 +50,8 @@ QUALITIES = ("superior", "normal", "inferior")
 COLLECT = (5, 6, 7, 8, 9)  # nós 91/2380 (visto #9478)
 DELIVER = {1: 11, 2: 12}  # "Resource Recovery Officer" de cada lado (param1 = time, visto #9478)
 CAMP = {1: (179, 75), 2: (17, 76)}  # nascer e renascer: nós 001/002 (param1 = time); visto #9477, #9795, #9653
-# guardiões vivos (state 1) na entrada: no 4002 os do time 2 (13-18, visto 121453 #8292); no 4005/4007 todos 8
-# (152321 #9478, #14235). Um vivo persegue o inimigo que chega perto e puxa luta (visto #10205-#10341).
-# No 4003 só os dois Morkan Knight (21, 22) do time 1 (20261101 #3840); vencido pelo inimigo, 128 nodeState 8 (#6197).
-ALIVE_GUARDIANS: dict[int, tuple[int, ...]] = {4002: (13, 14, 15, 16, 17, 18), 4003: (21, 22)}
+# Start each field with all six guardians per side alive, rather than captured partial states.
+ALIVE_GUARDIANS: dict[int, tuple[int, ...]] = {cid: tuple(range(13, 25)) for cid in FIELDS}
 GUARDIAN_BATTLE = 32  # 157 battleType 32 e 4103 battleScene 11, como o PvP (visto #10211, #10336)
 EXIT_GATES = (121, 122)  # morto não sai (visto #9840 "You cannot leave camp when dead!")
 # entrada da base de cada lado (masterType 131, param1 = dono): o inimigo não entra (20261101 #6129, #6921-#6998:
