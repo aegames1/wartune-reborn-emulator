@@ -66,3 +66,29 @@ def test_geradas_marcadas() -> None:
     seed = json.loads((VERSIONS / "0099_masmorras_geradas.json").read_text(encoding="utf-8"))
     assert len(seed) == 33 and all(c["inventado"] for c in seed.values())
     assert seed["1102"]["stages"][0] == [1191, 1192] and seed["1102"]["inventado"] == [1201, 1202]
+
+
+async def test_serpent_den_teleporters(tmp_path: Path) -> None:
+    """The captured type-63 pair transports within map 1091, preserving defeated enemies."""
+    async with logged_in(tmp_path, novice=19000) as g:
+        await enter(g, 1104)
+        s = g.server.online.get(g.user_id)
+        assert s is not None and s.campaign is not None
+        c = s.campaign
+        await battle(g, 109102)
+        await battle(g, 109103)
+        for source, target in ((109104, 109105), (109105, 109104), (109104, 109105)):
+            a, b = c.node(source), c.node(target)
+            assert a is not None and b is not None
+            g.client.send(5125, pb.CampaignReqMsg(paraInt1=source, paraBool1=True))
+            got = await g.idle()
+            movies = [pb.PlayerMovieMsg.FromString(p.body) for p in got if p.code == 143]
+            assert [(m.movieType, m.targetId) for m in movies] == [
+                ("TRANSPORT_START", a["nodeId"]), ("TRANSPORT_END", b["nodeId"])
+            ]
+            assert s.campaign is c
+            assert c.pos == (b["resetX"], b["resetY"])
+            assert c.nodes[109102]["state"] == c.nodes[109103]["state"] == 8
+        await battle(g, 109106)
+        got = await battle(g, 109107)
+        assert 135 in {p.code for p in got}
