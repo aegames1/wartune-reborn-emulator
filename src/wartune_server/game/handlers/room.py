@@ -89,9 +89,14 @@ def _fill_companions(s: GameSession, room: Room) -> None:
 
     # Prototype: use the owner's valid class, appearance and skills, not invented template IDs.
     hero = copy_hero(s.snapshot, s.ctx.templates, s.ctx.clock.now())
-    for index in range(1, room.capacity):
-        if s.ctx.rooms.add_companion(room, dict(hero, nickName=f"Companion {index}")) is None:
+    # TeamSortFrame displays only positions 1, 3, 4, 6, 7 and 9.
+    owner_pos = s.snapshot.leader.fight_pos
+    free = [pos for pos in (4, 7, 1, 3, 6, 9) if pos != owner_pos]
+    for index, pos in enumerate(free[:room.capacity - 1], 1):
+        pid = s.ctx.rooms.add_companion(room, dict(hero, nickName=f"Companion {index}"))
+        if pid is None:
             break
+        room.positions[pid] = pos
 
 
 def _members_msg(s: GameSession, room: Room) -> pb.RoomPlayerListMsg:
