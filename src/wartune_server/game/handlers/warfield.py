@@ -218,6 +218,7 @@ def _room_player(o: GameSession, cid: int) -> pb.RoomPlayerMsg:
                             guild=guild[0] if guild else None)  # fmt: skip
     found = next((f for f in o.ctx.warfields.fields.values() if f.campaign_id == cid and o.player_id in f.marks
                   and not f.settled), None)  # fmt: skip
+    msg.serverName = o.snapshot.server.name
     if found is not None:
         msg.teamId = found.marks[o.player_id].team
     return msg
