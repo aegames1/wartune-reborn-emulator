@@ -267,7 +267,12 @@ async def scene_loaded(s: GameSession) -> None:
     from . import events  # events importa login, que importa a campanha
 
     c, snap = s.campaign, s.snapshot
-    if c is None or snap is None or c.ready:
+    if c is None or snap is None:
+        return
+    if c.ready:
+        pool = s.ctx.bosses.pools.get(c.map_id)
+        if pool is not None:
+            s.send(S_PLAYER_STATE, _state_msg(s, pool, s.player_id))
         return
     c.ready = True
     s.send(S_TIME_JUDGE, pb.TimeJudgeMsg(isAdd=True, secondCount=0))
@@ -645,16 +650,22 @@ def _kill(s: GameSession, pool: boss_fight.Pool) -> None:
     pool.dead[cid] = s.ctx.clock.now() + timedelta(seconds=pool.boss.revive_seconds)
     if (old := pool.timers.pop(cid, None)) is not None:
         old.cancel()
-    pool.timers[cid] = asyncio.get_running_loop().call_later(pool.boss.revive_seconds, revive, s, pool)
+    pool.timers[cid] = asyncio.get_running_loop().call_later(pool.boss.revive_seconds, _revive_online, s.ctx, cid, pool)
     _send_state(s, pool)
 
 
-def revive(s: GameSession, pool: boss_fight.Pool) -> None:
-    pool.dead.pop(s.player_id, None)
-    if (timer := pool.timers.pop(s.player_id, None)) is not None:
+def _revive_online(ctx: GameContext, cid: int, pool: boss_fight.Pool) -> None:
+    pool.dead.pop(cid, None)
+    if (timer := pool.timers.pop(cid, None)) is not None:
         timer.cancel()
-    if s.campaign is not None and s.campaign.world_boss and not s.gone.is_set():
+    s = ctx.online.get(cid)
+    if s is not None and s.campaign is not None and s.campaign.world_boss \
+            and s.campaign.map_id == pool.boss.campaign_id and not s.gone.is_set():
         _send_state(s, pool)
+
+
+def revive(s: GameSession, pool: boss_fight.Pool) -> None:
+    _revive_online(s.ctx, s.player_id, pool)
 
 
 def broadcast_info(ctx: GameContext, pool: boss_fight.Pool) -> None:

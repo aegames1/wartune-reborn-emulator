@@ -397,6 +397,12 @@ async def invite(s: GameSession, msg: pb.RoomReqMsg) -> None:
 
 @router.on(5120)
 async def exit_room(s: GameSession, _: pb.RoomExitMsg) -> None:
+    from .. import space
+    from .worldboss import leave_boss
+
+    if leave_boss(s):
+        space.back(s)
+        return
     leave_room(s)
 
 

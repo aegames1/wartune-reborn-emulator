@@ -163,6 +163,11 @@ async def leave_pet_island(s: GameSession, msg: pb.RoomExitMsg) -> None:
 
     if await leave_maze(s):
         return
+    from .worldboss import leave_boss  # worldboss importa space
+
+    if leave_boss(s):
+        space.back(s)
+        return
     if s.ctx.rooms.of(s.player_id) is not None:
         leave_room(s)
         return
@@ -171,9 +176,7 @@ async def leave_pet_island(s: GameSession, msg: pb.RoomExitMsg) -> None:
     from .hangup import leave_room as leave_hook  # hangup importa space
     from .warfield import leave_field  # warfield importa space
     from .wedding import leave as leave_wedding  # wedding importa space
-    from .worldboss import leave_boss  # worldboss importa space
-
-    if leave_boss(s) or leave_altar(s) or leave_wedding(s):
+    if leave_altar(s) or leave_wedding(s):
         return
     if leave_field(s):
         space.enter(s)
