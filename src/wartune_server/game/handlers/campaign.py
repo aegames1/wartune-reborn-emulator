@@ -625,7 +625,8 @@ def player_hero(
         slotAvata=rules.arm_avatar(snap, s.ctx.templates),
         clothAvate=rules.cloth_avatar(snap, s.ctx.templates),
         cloakPath="",
-        hairPath="",
+        # The combat client reads hairPath for both equipment and fashion headgear, ignoring hatAvata.
+        hairPath=rules.avatar(snap, s.ctx.templates, rules.HAT),
         captain=stats.total["ConatArmy"],
         res="",
         qteTime=0,
