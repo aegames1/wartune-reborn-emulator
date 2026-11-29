@@ -22,6 +22,7 @@ from google.protobuf.json_format import ParseDict
 
 from ..content import tutorial
 from ..protocol.messages import wartune_pb2 as pb
+from ..templates.repository import GameTemplates
 
 FIRST_MAP, SECOND_MAP = 10001, 10002
 PET_ISLANDS = range(20001, 25001)  # WorldBossHelper.checkPetLand: 20000 < mapa <= 25000
@@ -195,7 +196,36 @@ OUT_ITEM, OUT_DARU, OUT_FIGHT = -300, -200, -500
 DARU, GOLD = -300, -100  # TemplateIds das moedas em ``rewards.CURRENCIES`` (strategy, gold)
 
 
-def outcomes(node: Mapping[str, Any]) -> list[tuple[int, list[tuple[int, int]], int]]:
+# CampaignBufferTemps: Pandora's flat combat modifiers (including the hindrance variants).
+PANDORA_STATS = {
+    "Attack": "PhyAttack",
+    "Defence": "PhyDefence",
+    "MagicAttack": "MagicAttack",
+    "MagicDefence": "MagicDefence",
+}
+# The extracted templates omit Angry; the descriptions give the initial rage explicitly.
+PANDORA_RAGE = {1: 50, 1701: 50, 1702: 80}
+
+
+def combat_bonuses(c: CampaignMap | None, templates: GameTemplates) -> tuple[dict[str, int], int]:
+    """Flat attack/defense changes and initial rage from active campaign buffs."""
+    stats: dict[str, int] = {}
+    rage = 0
+    if c is None:
+        return stats, rage
+    for buff in set(c.buffs):
+        rage += PANDORA_RAGE.get(buff, 0)
+        row = templates.get("CampaignBufferTemps", buff) or {}
+        if int(row.get("Types") or 0) not in (11, 12, 13, 14, 21, 22, 23, 24):
+            continue
+        for column, key in PANDORA_STATS.items():
+            value = int(row.get(column) or 0)
+            if value:
+                stats[key] = stats.get(key, 0) + value
+    return stats, rage
+
+
+def outcomes(node: Mapping[str, Any>) -> list[tuple[int, list[tuple[int, int]], int]]:
     """Desfechos do ``param5`` do nó: (tipo, drops, peso); vazio se o param5 não for dessa forma."""
     out = []
     for part in str(node.get("param5", "")).split("|"):

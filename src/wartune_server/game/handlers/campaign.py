@@ -589,6 +589,10 @@ def player_hero(
         cards = systems.camp_stats(snap, s.ctx.templates, camp, s.ctx.world.settings.get("powcard_suite_slots"))
         total.update({k: int(total.get(k, 0)) + v for k, v in cards.items() if k != "Live"})
         live, hp = live + cards.get("Live", 0), hp + cards.get("Live", 0)
+    # Campaign buffs are encounter-local; the persistent hero stats stay unchanged.
+    flat, initial_rage = cm.combat_bonuses(c, s.ctx.templates)
+    for key, value in flat.items():
+        total[key] = max(0, int(total.get(key, 0)) + value)
     pcts = buffs.percent_stats(snap, s.ctx.templates, now)
     for key, extra_pct in [*systems.vocation_percent(snap, s.ctx.world.settings).items(), *(pct or {}).items()]:
         pcts[key] = pcts.get(key, 0) + extra_pct
@@ -621,7 +625,7 @@ def player_hero(
         initHp=hp,
         hp=hp,
         hp2=0,
-        sp=s.hero_sp,
+        sp=min(100, s.hero_sp + initial_rage) if initial_rage else s.hero_sp,
         slotAvata=rules.arm_avatar(snap, s.ctx.templates),
         clothAvate=rules.cloth_avatar(snap, s.ctx.templates),
         cloakPath="",

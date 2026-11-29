@@ -244,6 +244,36 @@ async def test_pandora_pede_confirmacao_e_da_buff_uma_vez(tmp_path: Path) -> Non
         assert await g.idle() == []  # nó já DONE: sem segunda caixa
 
 
+async def test_pandora_combat_bonuses_apply_at_every_battle(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=25500) as g:
+        await enter(g)
+        s = g.server.online.get(g.user_id)
+        assert s is not None and s.campaign is not None
+        c = s.campaign
+        spec = c.battle(101102)
+        assert spec is not None
+        s.hero_sp = 12
+        base = handlers.player_hero(s, spec)
+        c.buffs = [1101, 1201, 1301, 1401, 1701, 1701]
+        for _ in range(2):
+            hero = handlers.player_hero(s, spec)
+            assert hero.msg.sp == 62
+            assert hero.stats["PhyAttack"] == base.stats["PhyAttack"] + 100
+            assert hero.stats["MagicAttack"] == base.stats["MagicAttack"] + 100
+            assert hero.stats["PhyDefence"] == base.stats["PhyDefence"] + 80
+            assert hero.stats["MagicDefence"] == base.stats["MagicDefence"] + 80
+            assert s.hero_sp == 12
+        c.buffs = [1702, 1101, 2101]
+        s.hero_sp = 35
+        hero = handlers.player_hero(s, spec)
+        assert hero.msg.sp == 100
+        assert hero.stats["PhyAttack"] == base.stats["PhyAttack"]
+        c.buffs.clear()
+        hero = handlers.player_hero(s, spec)
+        assert hero.msg.sp == 35
+        assert hero.stats == base.stats
+
+
 async def test_bau_de_ouro_da_500_uma_vez_e_grava(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=25500) as g:
         await enter(g)
