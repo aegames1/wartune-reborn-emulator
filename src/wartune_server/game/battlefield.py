@@ -120,6 +120,8 @@ class Field:
     opened: datetime
     marks: dict[int, Mark] = field(default_factory=dict)
     points: dict[int, int] = field(default_factory=lambda: dict.fromkeys(SIDES, 0))
+    chases: dict[int, int] = field(default_factory=dict)  # guardian node -> pursued player
+    defeated: set[int] = field(default_factory=set)
     busy: set[int] = field(default_factory=set)  # guardiões numa luta (128 nodeState 4)
     first_blood: bool = False  # o primeiro abate da partida já saiu
     begun: bool = False  # o 4456 do começo (contagem de 10 s) já saiu
