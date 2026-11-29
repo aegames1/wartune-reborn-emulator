@@ -225,7 +225,7 @@ def combat_bonuses(c: CampaignMap | None, templates: GameTemplates) -> tuple[dic
     return stats, rage
 
 
-def outcomes(node: Mapping[str, Any>) -> list[tuple[int, list[tuple[int, int]], int]]:
+def outcomes(node: Mapping[str, Any]) -> list[tuple[int, list[tuple[int, int]], int]]:
     """Desfechos do ``param5`` do nó: (tipo, drops, peso); vazio se o param5 não for dessa forma."""
     out = []
     for part in str(node.get("param5", "")).split("|"):
