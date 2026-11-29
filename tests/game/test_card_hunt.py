@@ -337,3 +337,37 @@ async def test_hunt_activity_counts_per_day(tmp_path: Path, rng: None) -> None:
         g.server.services.clock.advance(86400)  # type: ignore[attr-defined]
         got = await _seek(g, 3)
         assert [d.value for d in pb.SumActiveDataMsg.FromString(_body(got, 4476)).datas] == [1]
+
+@pytest.mark.parametrize("profile", [4, 5])
+async def test_legendary_kit_gives_one_epic_or_legendary_card(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: int
+) -> None:
+    from wartune_server.game.handlers import items
+
+    async with logged_in(tmp_path, novice=19000, clock=FakeClock(NOW)) as g:
+        snap = _snap(g)
+        snap.character.grades = 32
+        templates = g.server.services.templates
+        session = g.server.online.get(g.user_id)
+        assert session is not None
+        assert session.ctx.world.settings["taxas"]["summoner_kits"]["2131023"] == [[4, 80], [5, 20]]
+
+        rng = random.Random(1)
+        monkeypatch.setattr(rng, "choices", lambda seq, weights: [profile])
+        monkeypatch.setattr(items, "random", rng)
+        kits = bag.add(snap, templates, 2131023, 2, NOW)
+        await g.server.services.characters.save(*kits)
+        g.client.send(5006, pb.ItemUseMsg(pos=kits[0].pos, count=2, bagType=1))
+        got = await g.idle()
+
+        assert 111 in _codes(got)
+        assert bag.count_of(snap, 2131023) == 0
+        cards = [i for i in bag.in_bag(snap) if templates.get("ItemTempInfos", i.template_id).get("SonType") == "600"]
+        assert sum(i.count for i in cards) == 2
+        assert all(templates.get("ItemTempInfos", i.template_id)["Profile"] == str(profile) for i in cards)
+        if profile == 5:
+            assert bag.count_of(snap, 6000005) == 2
+
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert bag.count_of(saved, 2131023) == 0
+        assert sum(bag.count_of(saved, i.template_id) for i in cards) == 2

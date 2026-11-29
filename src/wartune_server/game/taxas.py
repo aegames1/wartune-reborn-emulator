@@ -26,7 +26,12 @@ DEFAULTS: dict[str, Any] = {
     "robot_attack": 0.15,
     "enemy_cast_ms": 3500,
     # 0138: [Profile da carta, peso] por kit de invocador
-    "summoner_kits": {"2131016": [[1, 80], [2, 20]], "2131017": [[2, 80], [3, 20]], "2131018": [[3, 80], [4, 20]]},
+    "summoner_kits": {
+        "2131016": [[1, 80], [2, 20]],
+        "2131017": [[2, 80], [3, 20]],
+        "2131018": [[3, 80], [4, 20]],
+        "2131023": [[4, 80], [5, 20]],
+    },
     # 0139: EXP que cada carta repetida dá ao ser engolida (9505 op 3)
     "card_burn_gp": 1,
     # 0140: peso de cada qualidade do minério da coleta do campo de batalha

@@ -494,7 +494,7 @@ async def _use_copies(s: GameSession, item: Item, n: int, times: int) -> bool:
 async def _open_gem_box(s: GameSession, box: Item, row: Row, n: int) -> bool:
     """Caixa de pedras (``GEM_BOX_LEVELS``): uma pedra aleatória do nível por caixa, entre as 8 do
     ``TransformInfos`` daquele nível. As outras caixas 206 têm o conteúdo só na descrição
-    (Property1 = o próprio id, sem tabela de drop nos templates) e são recusadas."""
+    (Property1 = o próprio id, sem tabela de drop nos templates) e são tratadas por _open_described."""
     snap = s.snapshot
     assert snap is not None
     templates = s.ctx.templates
@@ -516,7 +516,7 @@ async def _open_gem_box(s: GameSession, box: Item, row: Row, n: int) -> bool:
 
 
 def _kit_cards(s: GameSession, pool: list[list[int]], n: int) -> dict[int, int] | None:
-    """Kit de invocador (2131016-2131018): uma carta por kit. A raridade é ``ItemTempInfos.Profile`` das cartas
+    """Kit de invocador (2131016-2131018, 2131023): uma carta por kit. A raridade é ``ItemTempInfos.Profile`` das cartas
     (SonType 600; 1 comum ... 5); a descrição do kit diz "high chance" de uma e "lower chance" da seguinte, o peso
     está em ``taxas.summoner_kits`` (0138). (visto) captura 20261029-121453-1 #4024-#4026: 5 Expert -> 4 de Profile 2
     e 1 de Profile 3, um item de carta por kit."""
