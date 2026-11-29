@@ -261,12 +261,13 @@ def titles_msg(s: GameSession) -> pb.AppellsMsg:
     return titles.appells_msg(snap.character, s.ctx.templates, owned, extra)
 
 
-def push_title_progress(s: GameSession) -> None:
+def push_title_progress(s: GameSession, *, stats_changed: bool = True) -> None:
     """Refresh title progress and authoritative hero attributes."""
     if s.snapshot is not None and s.snapshot.character.grades >= titles.TITLE_LEVEL:
         send_titles(s)
-        _army(s)
-        _player(s)
+        if stats_changed:
+            _army(s, cards=False)
+            _player(s)
 
 
 _SYLPH_TITLE_LOCK = asyncio.Lock()

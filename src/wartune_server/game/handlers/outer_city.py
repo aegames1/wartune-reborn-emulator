@@ -926,7 +926,7 @@ async def _monster_over(s: GameSession, battle: Battle, m: monsters.Monster, won
             # Credit every participant atomically with the unique monster death.
             from ...domain.repositories import UnitOfWork
 
-            credited: list[GameSession] = []
+            credited: list[tuple[GameSession, bool]] = []
 
             async def record(uow: UnitOfWork) -> None:
                 await uow.wild_kills.add(kill)
@@ -939,15 +939,15 @@ async def _monster_over(s: GameSession, battle: Battle, m: monsters.Monster, won
                     st = titles.count_wild(ps, templates, m.boss_type, monsters.level(templates, m), now)
                     if st is not None:
                         await uow.save(st)
-                        credited.append(participant)
+                        credited.append((participant, titles.counter_unlocked(templates, st)))
 
             await s.ctx.characters.write(record)
         except IntegrityError:
             s.log.info("monstro já abatido por outro", monstro=m.id)
             gone = False
         else:
-            for participant in credited:
-                events.push_title_progress(participant)
+            for participant, unlocked in credited:
+                events.push_title_progress(participant, stats_changed=unlocked)
             if monsters.count_kill(snap.character, templates, m):
                 await s.ctx.characters.save(snap.character)
                 await drop_box(s, m)

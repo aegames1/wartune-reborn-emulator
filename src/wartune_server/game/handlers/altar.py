@@ -139,12 +139,13 @@ async def _advance_defeated_wave(ctx: GameContext, run: Run, now: datetime) -> b
         # Advance before awaiting persistence: late attacks cannot hit the new wave.
         _spawn(ctx, run, now)
         rows: list[EventState] = []
-        online: list[GameSession] = []
+        online: list[tuple[GameSession, bool]] = []
         for cid in contributors:
             session = ctx.online.get(cid)
             if session is not None and session.snapshot is not None:
-                rows.append(titles.count(session.snapshot, titles.ALTAR, now))
-                online.append(session)
+                st = titles.count(session.snapshot, titles.ALTAR, now)
+                rows.append(st)
+                online.append((session, titles.counter_unlocked(ctx.templates, st)))
             else:
                 states = await ctx.characters.read(lambda uow: uow.events.by_character(cid))
                 key = titles.KEYS[titles.ALTAR]
@@ -156,8 +157,8 @@ async def _advance_defeated_wave(ctx: GameContext, run: Run, now: datetime) -> b
             await ctx.characters.save(*rows)
         from .events import push_title_progress
 
-        for session in online:
-            push_title_progress(session)
+        for session, unlocked in online:
+            push_title_progress(session, stats_changed=unlocked)
         return True
 
 

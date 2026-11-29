@@ -107,6 +107,19 @@ def count_wild(
     return st
 
 
+def counter_unlocked(templates: GameTemplates, state: EventState) -> bool:
+    """True on the exact kill that reaches a Wilds/Altar title threshold."""
+    for row in templates.rows("AppellInfos"):
+        kind = row.get("CondtionType")
+        if kind == WILDS:
+            boss_type, level, threshold = map(int, row["Para"].split(","))
+            if state.key == wild_key(boss_type, level) and state.value == threshold:
+                return True
+        elif kind == ALTAR and state.key == KEYS[ALTAR] and state.value == int(row["Para"]):
+            return True
+    return False
+
+
 def sylph_week_start(now: datetime) -> datetime:
     """Same ISO week boundary as arena.week (not the daily 05:00 reset)."""
     return (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
