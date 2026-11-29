@@ -165,11 +165,65 @@ def walkable(map_id: int) -> list[tuple[int, int]]:
     raw = (MIRROR / str(map_id) / f"{map_id}.titles").read_bytes()
     with contextlib.suppress(zlib.error):
         raw = zlib.decompress(raw)
-    return [tuple(int(v) for v in k.split("_")) for k in _amf3(raw)[0]]  # type: ignore[misc]
+    return [tuple(int(v) for v in k.split("_")) for k, value in _amf3(raw)[0].items()
+            if value and isinstance(k, str) and re.fullmatch(r"\d+_\d+", k)]  # type: ignore[misc]
 
 
 def _near(tiles: list[tuple[int, int]], x: int, y: int) -> tuple[int, int]:
-    return min(tiles, key=lambda t: (t[0] - x) ** 2 + (t[1] - y) ** 2)
+    return min(tiles, key=lambda t: ((t[0] - x) ** 2 + (t[1] - y) ** 2, t))
+
+
+def reachable(tiles, start):
+    """Match the campaign client AStarPathFinder: eight neighbors, 100 x 100 bounds."""
+    remaining = {(x, y) for x, y in tiles if 0 <= x < 100 and 0 <= y < 100}
+    if start not in remaining:
+        raise ValueError(f"Invalid campaign start: {start}")
+    remaining.remove(start)
+    seen, pending = {start}, [start]
+    while pending:
+        x, y = pending.pop()
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                point = x + dx, y + dy
+                if point in remaining:
+                    remaining.remove(point)
+                    seen.add(point)
+                    pending.append(point)
+    return seen
+
+
+def repair_positions(entry, tiles):
+    """Keep valid positions; move unreachable or overlapping nodes without changing encounter IDs."""
+    tiles = [(x, y) for x, y in tiles if 0 <= x < 100 and 0 <= y < 100]
+    start = _near(tiles, *entry["start"])
+    entry["start"] = list(start)
+    component = reachable(tiles, start)
+    occupied = {start}
+    nodes = entry.get("nodes", [])
+    # Reserve valid positions before moving invalid nodes, including hidden encounters.
+    move = []
+    for node in nodes:
+        pos = node["posX"], node["posY"]
+        if node["masterType"] == 40:
+            x, y = start
+        elif pos in component and pos not in occupied:
+            x, y = pos
+        else:
+            move.append(node)
+            continue
+        occupied.add((x, y))
+        if (x, y) != pos:
+            node.update(posX=x, posY=y, curX=x, curY=y, fixX=x * TILE + 9, fixY=y * TILE + 9)
+    for node in move:
+        x, y = _near(component - occupied, node["posX"], node["posY"])
+        occupied.add((x, y))
+        node.update(posX=x, posY=y, curX=x, curY=y, fixX=x * TILE + 9, fixY=y * TILE + 9)
+    for node in nodes:
+        if node.get("resetX") or node.get("resetY"):
+            reset = node.get("resetX", 0), node.get("resetY", 0)
+            if reset not in component:
+                node["resetX"], node["resetY"] = _near(component, *reset)
+    return component
 
 
 class Gen:
@@ -234,8 +288,6 @@ def stage(g: Gen, plan: dict[str, Any], plan_maps: list[str], maps: list[int], c
         tiles = walkable(g.file.get(new, new))
         entry = copy.deepcopy({k: v for k, v in plan["maps"][src].items() if k != "plot"})
         entry = _retarget(entry, old, new)
-        if "start" in entry:
-            entry["start"] = list(_near(tiles, *entry["start"]))
         swap_p: dict[int, dict[str, Any]] = {}
         swap_h: dict[int, dict[str, Any]] = {}
         for key, battle in plan["battles"].items():
@@ -264,10 +316,6 @@ def stage(g: Gen, plan: dict[str, Any], plan_maps: list[str], maps: list[int], c
             out["battles"][str(_retarget(int(key), old, new))] = b
         renamed = {g.pawns[o]["PawnName"]: p["PawnName"] for o, p in swap_p.items()}
         for n in entry.get("nodes", []):
-            x, y = _near(tiles, n["posX"], n["posY"])
-            n.update(posX=x, posY=y, curX=x, curY=y, fixX=x * TILE + 9, fixY=y * TILE + 9)
-            if n.get("resetX"):
-                n["resetX"], n["resetY"] = _near(tiles, n["resetX"], n["resetY"])
             if n.get("level"):
                 n["level"] = max(1, n["level"] + delta)
             n["fightCapaity"] = round(n.get("fightCapaity", 0) * ratio)
@@ -280,6 +328,7 @@ def stage(g: Gen, plan: dict[str, Any], plan_maps: list[str], maps: list[int], c
                 r = swap_h[n["heroTempId"]]
                 prefix = "[Elite] " if n["nodeName"].startswith("[Elite] ") else ""
                 n["heroTempId"], n["nodeName"] = int(r["TemplateId"]), prefix + r["TemplateName"]
+        repair_positions(entry, tiles)
         if "army" in entry:
             entry["army"] = {
                 "hero": [int(swap_h[h]["TemplateId"]) if h in swap_h else h for h in entry["army"]["hero"]],
@@ -348,7 +397,7 @@ def king_levels(content: dict[str, Any]) -> None:
     content["battles"].pop(str(boss["campDataId"]))
     model = next(n for n in entry["nodes"] if n["masterType"] == 42)
     group = [int(x) for x in model["param3"].split("|")]
-    tiles = walkable(8201)
+    tiles = list(reachable(walkable(8201), tuple(entry["start"])))
     new = [mid * 100 + 9, mid * 100 + 10]
     ids = max(n["nodeId"] for n in entry["nodes"])
     for i, camp in enumerate(new):
@@ -357,6 +406,7 @@ def king_levels(content: dict[str, Any]) -> None:
         node.update(fixX=x * TILE + 9, fixY=y * TILE + 9)
         entry["nodes"].append(node)
         content["battles"][str(camp)] = copy.deepcopy(content["battles"][str(model["campDataId"])])
+    repair_positions(entry, tiles)
     for n in entry["nodes"]:
         if n["masterType"] == 42:
             n["param3"] = "|".join(str(c) for c in [*group, *new])
