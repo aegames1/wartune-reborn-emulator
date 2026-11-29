@@ -340,6 +340,24 @@ async def test_5180_depois_do_tutorial_recria_a_cidade_do_ceu(tmp_path: Path) ->
         assert codes(await g.idle()) == [134, 4595]
 
 
+async def test_5180_challenge_again_enters_next_stage_without_city(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=33000) as g:
+        await play_1011(g)
+        await take(g, 2)
+        s = g.server.online.get(g.user_id)
+        assert s is not None and s.snapshot is not None and s.campaign is not None
+        old = s.campaign
+        before = s.snapshot.character.weary
+        assert before >= 20
+        g.client.send(5180, pb.CampaignReqMsg(paraInt1=2))
+        got = await g.idle()
+        assert codes(got) == [125, 140, 21, 127, 130, 143, 3, 83]
+        assert pb.RoomCreatedMsg.FromString(got[0].body).room.campaignId == 1021
+        assert s.campaign is not None and s.campaign is not old and not s.campaign.finished
+        assert s.snapshot.character.weary == before - 20
+        assert (await g.server.services.characters.snapshot(g.user_id)).character.weary == before - 20
+
+
 async def test_5122_so_vira_carta_depois_do_fim(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=25500) as g:
         await enter(g)

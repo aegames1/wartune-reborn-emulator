@@ -1891,10 +1891,16 @@ async def batter_count(s: GameSession, msg: pb.BatterLastInfoMsg) -> None:
 @router.on(5180)
 async def campaign_finish(s: GameSession, msg: pb.CampaignReqMsg) -> None:
     """Quadro das cartas fechado (``paraInt1`` 1 = sair, 2 = de novo; ChestFrame.dispose/campaignAgain).
-    (visto) inglesa #1124 -> #1126, #2730 -> #2731: o 134 é a resposta do 5180; o cliente volta à cidade."""
+    (visto) inglesa #1124 -> #1126, #2730 -> #2731: o 134 é a resposta do 5180 ao sair."""
     c = s.campaign
     if c is None or not c.dungeon or not c.finished:
         s.log.info("5180 fora do fim da masmorra", p1=msg.paraInt1)
+        return
+    # Challenge Again disposes the client's campaign model before sending 5180.
+    # Recreate it with the normal entry packets instead of sending city updates.
+    # Group retries need a separate room/party flow.
+    if msg.paraInt1 == 2 and c.run is not None and s.ctx.rooms.of(s.player_id) is None:
+        await dungeon_enter(s, pb.CampaignReqMsg(paraInt1=1, paraInt2=c.run.campaign_id))
         return
     s.campaign = None
     _send(s, S_CAMPAIGN_FINISH)
