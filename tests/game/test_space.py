@@ -33,9 +33,17 @@ async def test_players_see_each_other_in_the_sky_city(tmp_path: Path) -> None:
         assert [(p.x, p.y) for p in moved.players[0].path] == [(73, 74), (80, 74)]
         assert _of(await a.idle(), 4594) == []  # sem eco
 
-        b.client.send(8688, pb.SimplePropertyMsg(param1=10000))
-        back = pb.RoomEnterMsg.FromString((await b.until(4606))[-1].body)
-        assert back.player[0].playerId == b.user_id
+        # Quest links use 8688 even if the client's Sky City model was disposed
+        # while the server still remembers the player in the shared space.
+        for _ in range(2):
+            b.client.send(8688, pb.SimplePropertyMsg(param1=10000))
+            got = await b.idle()
+            assert [p.code for p in got if p.code in (4595, 4606, 4597, 4594)] == [4595, 4606, 4597, 4594]
+            for code in (4595, 4606):
+                [back] = [pb.RoomEnterMsg.FromString(x) for x in _of(got, code)]
+                assert back.player[0].playerId == b.user_id
+                assert back.player[0].campaignId == 10000
+            assert _of(await a.idle(), 4597) == []  # no duplicate arrival announcement
 
         # relogin: a sessão anterior some (4607) antes da nova aparecer, já na posição de entrada
         a2 = await a.connect()
@@ -55,6 +63,8 @@ async def test_tutorial_players_are_not_in_the_sky_city(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=0) as a:
         b = await a.join("bruxa")
         assert _of(await b.idle(), 4595) == [] and _of(await a.idle(), 4597) == []
+        a.client.send(8688, pb.SimplePropertyMsg(param1=10000))
+        assert not any(p.code in (4595, 4606) for p in await a.idle())
 
 
 async def test_login_before_the_end_of_the_tutorial_has_no_sky_city(tmp_path: Path) -> None:
@@ -154,8 +164,13 @@ async def test_space_nodes_and_pet_island(tmp_path: Path) -> None:
         assert _of(await a.idle(), 4606) == []
 
         c.send(5025, pb.RoomExitMsg(msg=""))  # botão de sair
-        back = [pb.RoomEnterMsg.FromString(x) for x in _of(await a.idle(), 4606)]
-        assert back and back[0].player[0].campaignId == 10000 and session.campaign is None
+        got = await a.idle()
+        assert [p.code for p in got if p.code in (4595, 4606, 4597, 4594)] == [4595, 4606, 4597, 4594]
+        for code in (4595, 4606):
+            [back] = [pb.RoomEnterMsg.FromString(x) for x in _of(got, code)]
+            assert back.player[0].campaignId == 10000
+            assert back.player[0].playerId == a.user_id
+        assert session.campaign is None
         assert _of(await b.idle(), 4597) != []
 
         c.send(8689, pb.SimplePropertyMsg())
