@@ -23,12 +23,13 @@ from . import rules
 
 HASH_BUCKETS = 1024
 NO_DATE = "2000-01-01 00:00:00"
+ALTAR, WILDS, SYLPH_ARENA = "1", "100", "26"
 HONOR, GUILD_OFFER, OWN_ITEM = "7", "10", "22"  # AppellInfos.CondtionType
 # contadores (Descript do template: "Accumulated 1000 Arena wins", "Cleared Lvl. 100 of the Forgotten Catacombs"...):
 # o progresso é o número e o título sai com ``progress >= Para``
 ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS = "2", "3", "4", "6", "8", "9"
 COUNTED = (
-    HONOR, GUILD_OFFER, ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS, "5", "12",
+    ALTAR, HONOR, GUILD_OFFER, ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS, "5", "12",
 )
 # posições de ranking ("#1 in Battle Rating Rankings", "Top 10 in Arena Rankings", "#2 in Fishing Points Ranking"): o
 # progresso é a posição (0 = fora) e o título sai com ``0 < posição <= Para``; 26/40/41 pedem a posição exata (1, 2, 3)
@@ -56,7 +57,9 @@ OWN_ONE = ("39", "202")  # ter o item/montaria ``Para`` ("Collect the mount Kitt
 OWN_SET = (OWN_ITEM, "203")  # ter todos os itens de ``Para``
 # eventos dos contadores sem coluna própria (EventState.value, para sempre)
 GUILD_WAR_WINS, GUILD_WAR_LOSSES = "guildwar:win", "guildwar:lose"  # matchWin/matchFailed da lista de membros
+WILD_PREFIX = "title:wild:"
 KEYS = {
+    ALTAR: "title:altar_kills",
     ARENA_WINS: "title:arena_wins",
     FIELD_KILLS: "title:field_kills",
     GUILD_WAR_FIRST: GUILD_WAR_WINS,
@@ -82,18 +85,41 @@ def count(snap: PlayerSnapshot, kind: str, now: datetime, n: int = 1) -> EventSt
     return st
 
 
+def wild_key(kind: int, level: int) -> str:
+    return f"{WILD_PREFIX}{kind}:{level}"
+
+
+def count_wild(
+    snap: PlayerSnapshot, templates: GameTemplates, kind: int, level: int, now: datetime,
+) -> EventState | None:
+    """Count actual defeats independently of the daily loot cap."""
+    if not any(
+        row.get("Para", "").startswith(f"{kind},{level},")
+        for row in templates.rows("AppellInfos")
+        if row.get("CondtionType") == WILDS
+    ):
+        return None
+    st = ev.state(snap, wild_key(kind, level), now)
+    st.value += 1
+    st.updated_at = now
+    return st
+
+
 def counters(snap: PlayerSnapshot) -> dict[str, int]:
     """O progresso das condições contadas que vêm do próprio jogador (sem ranking)."""
     out = {k: st.value for k, key in KEYS.items() if (st := ev.peek(snap, key)) is not None}
     out[CATACOMBS], out[NECROPOLIS] = mz.record(snap, mz.CATACOMBS), mz.record(snap, mz.NECROPOLIS)
+    out.update({st.key: st.value for st in snap.events if st.key.startswith(WILD_PREFIX)})
     out["5"] = snap.character.store_grade  # Soulmate: Soul Engraving level
     out[ASTRAL_10] = sum(st.grade >= 10 for st in snap.stars)  # "Own a Lvl. 10 Astral"
     return out
 
 
 def _progress(c: Character, row: Row, extra: Mapping[str, int]) -> int:
-    """As condições sem contador (guerra de classes 24, arena de Sylph 26, Hero Returns 27, guerra entre servidores
-    29, monstros dos Wilds 100) vão 0; o inglês só mostrou o valor da contribuição."""
+    """Resolve scalar conditions and the Wilds composite (type, level, count)."""
+    if row["CondtionType"] == WILDS:
+        kind, level, _ = map(int, row["Para"].split(","))
+        return extra.get(wild_key(kind, level), 0)
     if row["CondtionType"] == HONOR:
         return c.geste
     if row["CondtionType"] == GUILD_OFFER:
@@ -108,6 +134,8 @@ def _got(row: Row, progress: int, owned: Collection[int]) -> bool:
     para, kind = row.get("Para") or "", row["CondtionType"]
     if kind == BOSS_BLOW:  # Para = os chefes (5001,5002,5003): qualquer um deles
         return progress >= 1
+    if kind == WILDS:
+        return progress >= int(para.rsplit(",", 1)[1])
     if kind in COUNTED:
         return progress >= int(para)
     if kind in RANKED:

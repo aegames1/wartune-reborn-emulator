@@ -21,7 +21,7 @@ from ..router import router
 from ..session import GameSession
 from . import campaign, gemmaze, hero, minigames, offer, shop, stars, systems, tower, vip
 from .login import army
-from .player import _player, alert, granted
+from .player import _army, _player, alert, granted
 
 S_SUM_TEMP, S_SUM_DATA, S_SIGN, S_SERVEN, S_TITLES = 4475, 4476, 4177, 4638, 4484
 S_CHAT, S_LEED_UPDATE, S_LEED_RECEIVE, S_CLICK, S_RATE, S_ITEMS = 83, 4152, 4150, 4412, 4247, 115
@@ -256,6 +256,14 @@ def titles_msg(s: GameSession) -> pb.AppellsMsg:
     owned = titles.owned_templates(snap, s.ctx.clock.now())
     extra = titles.counters(snap) | titles.rank_positions(snap) | s.title_ranks
     return titles.appells_msg(snap.character, s.ctx.templates, owned, extra)
+
+
+def push_title_progress(s: GameSession) -> None:
+    """Refresh title progress and authoritative hero attributes."""
+    if s.snapshot is not None and s.snapshot.character.grades >= titles.TITLE_LEVEL:
+        send_titles(s)
+        _army(s)
+        _player(s)
 
 
 async def title_ranks(s: GameSession) -> None:

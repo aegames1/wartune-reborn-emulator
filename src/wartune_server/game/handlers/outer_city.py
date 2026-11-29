@@ -35,7 +35,7 @@ from ...domain.world import Mine, RobotCastle
 from ...protocol.messages import wartune_pb2 as pb
 from ...services.ledger import pay
 from .. import arena as A
-from .. import bosses, buffs, mines, monsters, npc_castles, rewards, robots, rules, server_state, social
+from .. import bosses, buffs, mines, monsters, npc_castles, rewards, robots, rules, server_state, social, titles
 from .. import caches as tc
 from .. import castle as cs
 from .. import outer_city as oc
@@ -923,11 +923,31 @@ async def _monster_over(s: GameSession, battle: Battle, m: monsters.Monster, won
     if gone:
         kill = WildMonsterKill(m.map_id, m.id, m.born, snap.character.id or 0, now)
         try:
-            await s.ctx.characters.write(lambda uow: uow.wild_kills.add(kill))
+            # Credit every participant atomically with the unique monster death.
+            from ...domain.repositories import UnitOfWork
+
+            credited: list[GameSession] = []
+
+            async def record(uow: UnitOfWork) -> None:
+                await uow.wild_kills.add(kill)
+                seen: set[int] = set()
+                for participant in [s, *helpers]:
+                    ps = participant.snapshot
+                    if ps is None or participant.player_id in seen:
+                        continue
+                    seen.add(participant.player_id)
+                    st = titles.count_wild(ps, templates, m.boss_type, monsters.level(templates, m), now)
+                    if st is not None:
+                        await uow.save(st)
+                        credited.append(participant)
+
+            await s.ctx.characters.write(record)
         except IntegrityError:
             s.log.info("monstro já abatido por outro", monstro=m.id)
             gone = False
         else:
+            for participant in credited:
+                events.push_title_progress(participant)
             if monsters.count_kill(snap.character, templates, m):
                 await s.ctx.characters.save(snap.character)
                 await drop_box(s, m)
