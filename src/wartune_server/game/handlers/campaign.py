@@ -1405,6 +1405,25 @@ async def _dungeon_arrive(s: GameSession, camp: int, node: dict[str, Any]) -> No
             movie = pb.PlayerMovieMsg(movieTargetType=0, targetId=node["nodeId"], movieType="COLLECTION", delay=0)
             _send(s, S_MOVIE, movie)
         return
+    # Type 63 transporters stay in the same map. Serpent Den's captured
+    # entrance/exit pair has no explicit destination field; the two nodes
+    # use complementary sonTypes. Restrict inference to a unique pair.
+    if node["masterType"] == 63 and node["sonType"] in (2330, 2331):
+        destinations = [
+            other for other in c.nodes.values()
+            if other["masterType"] == 63
+            and other["sonType"] == 4661 - node["sonType"]
+            and other["state"] == NORMAL
+        ]
+        if len(destinations) != 1:
+            return
+        destination = destinations[0]
+        for target_node, movie_type in ((node, "TRANSPORT_START"), (destination, "TRANSPORT_END")):
+            _send(s, S_MOVIE, pb.PlayerMovieMsg(
+                movieTargetType=0, targetId=target_node["nodeId"], movieType=movie_type, delay=0
+            ))
+        c.pos = (destination["resetX"], destination["resetY"])
+        return
     if (target := c.part("portals", camp)) is not None:
         _send(s, S_NODE_STAND, pb.PlayerNodeStateMsg(mapId=c.map_id, nodeId=camp, isStand=True, armyId=s.player_id))
         assert c.content is not None
