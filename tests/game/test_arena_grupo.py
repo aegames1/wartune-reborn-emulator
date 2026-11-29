@@ -146,3 +146,39 @@ def test_ranking_desempata_por_quem_chegou_antes_e_nao_fica_negativo() -> None:
     old = EventState(3, ag.KEY, now, value=99, text="2000-01")  # semana passada: zerou
     assert ag.ranked([late, early, old], now, {}) == [(2, 10), (1, 10)]
     assert ag.position([late, early, old], 1, now, {}) == 2
+
+
+@pytest.mark.parametrize(
+    ("hour", "minute", "expected"),
+    [(11, 59, False), (12, 0, True), (13, 59, True), (14, 0, False),
+     (17, 59, False), (18, 0, True), (19, 59, True), (20, 0, False)],
+)
+def test_party_arena_schedule(hour: int, minute: int, expected: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    from wartune_server.domain import gameday
+    from wartune_server.game import arena
+
+    monkeypatch.setattr(gameday, "GAME_TZ", UTC)
+    assert arena.match_open({}, datetime(2026, 11, 28, hour, minute, tzinfo=UTC)) is expected
+
+
+def test_party_arena_initial_state_and_transitions(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from wartune_server.domain import gameday
+    from wartune_server.game.handlers import arena
+    from wartune_server.services.clock import FakeClock
+
+    monkeypatch.setattr(gameday, "GAME_TZ", UTC)
+    clock = FakeClock(datetime(2026, 11, 28, 18, 30, tzinfo=UTC))
+    sent: list[tuple[int, bool]] = []
+    session = SimpleNamespace(
+        match_open=None,
+        ctx=SimpleNamespace(world=SimpleNamespace(settings={}), clock=clock),
+        send=lambda code, msg: sent.append((code, msg.matchState)),
+    )
+    arena.push_match(session)
+    arena.push_match(session)
+    assert sent == [(4201, True)]
+    clock.advance(90 * 60)
+    arena.push_match(session)
+    assert sent == [(4201, True), (4201, False)]

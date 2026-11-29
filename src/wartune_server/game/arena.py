@@ -31,8 +31,8 @@ ATTACK_FREE = 5  # attackLeftCount do dia (PlayerMsg; o AttackAlertFrame mostra 
 ROBOT_BASE = 1_300_000_000  # userId dos robôs (capturas: 13000xxxxx); nunca viram personagem
 PET_ROBOT_BASE = ROBOT_BASE + 1400
 # janela do PvP (4201 ``matchState``, ``playerInfo.isPVPStart``): (visto) oficial_20261023-153200-1 #2231, o 4201
-# true chega sozinho às 12:00:00 do jogo. O fim não está na captura: 1 h é dedução. game_settings.pvp_match
-MATCH: dict[str, Any] = {"hours": [12], "duration": 3600}
+# true chega sozinho às 12:00:00 do jogo. O painel Daily Events mostra 12–14 e 18–20.
+MATCH: dict[str, Any] = {"hours": [12, 18], "duration": 7200}
 REWARDS_FILE = Path("data/colosseum_rewards.json")
 RANK_LOCK = asyncio.Lock()  # troca de posições do coliseu: ler, trocar e gravar sem outra luta no meio
 LOGS = 10  # o cliente mostra ~10 lutas no histórico

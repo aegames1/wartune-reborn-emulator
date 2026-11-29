@@ -796,8 +796,8 @@ async def match_state(s: GameSession, _: object) -> None:
 
 def push_match(s: GameSession) -> None:
     """No relógio (20008): o 4201 vai sozinho a todos quando a janela abre ou fecha (oficial_20261023-153200-1
-    #2231, nível 12). O primeiro tique só guarda o estado."""
+    #2231, nível 12). O primeiro tique também sincroniza o estado."""
     now_open = A.match_open(s.ctx.world.settings, s.ctx.clock.now())
-    if s.match_open is not None and now_open != s.match_open:
+    if now_open != s.match_open:
         s.send(S_MATCH, b.complete(pb.MatchStateMsg(matchState=now_open)))
     s.match_open = now_open
