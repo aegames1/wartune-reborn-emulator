@@ -614,7 +614,9 @@ def player_hero(
         nickName=leader.nickname,
         grade=leader.grades,
         side=1,
-        pos=outer_city.hero_pos(leader.fight_pos) if player["pos"] in (4, 6) else player["pos"],
+        pos=player["pos"] if spec.get("room_formation") else (
+            outer_city.hero_pos(leader.fight_pos) if player["pos"] in (4, 6) else player["pos"]
+        ),
         maxHp=live,
         initHp=hp,
         hp=hp,
@@ -760,7 +762,9 @@ def _start_battle(
     team = [m for m in mates(s) if m.battle is None and m.campaign is not None and not m.campaign.fighting]
     room = s.ctx.rooms.of(s.player_id)
     companions = room.companions if room is not None and room.state == PLAYING and c.run is not None else {}
-    if team or companions:
+    if room is not None and room.type == PVE and room.state == PLAYING and c.run is not None:
+        spec = _with_team(s, spec, team, companions=companions)
+    elif team or companions:
         spec = _with_team(s, spec, team, companions=companions)
     if spec.get("barno"):
         spec = _barno_mirror(s, spec)
@@ -872,17 +876,35 @@ def _with_team(
     used = [u["livingId"] for k in ("soldiers", "heroes", "pets") for u in spec.get(k, [])]
     used += [u["livingId"] for w in spec.get("reinforce", []) for u in w] + [spec["player"]["livingId"]]
     taken = {u["pos"] for k in ("soldiers", "heroes", "pets") for u in spec.get(k, []) if u.get("side") == 1}
-    taken.add(spec["player"]["pos"])
-    free = [p for p in TEAM_POS if p not in taken]
     room = s.ctx.rooms.of(s.player_id)
-    chosen = room.positions if room is not None else {}  # a formação da sala (8277), se o lugar estiver livre
+    chosen = room.positions if room is not None else {}
+    pve = room is not None and room.type == PVE
+    # TeamSortFrame exposes exactly these six positions, not the middle column.
+    positions = (1, 3, 4, 6, 7, 9) if pve else TEAM_POS
+    if pve:
+        assert s.snapshot is not None and s.snapshot.leader is not None
+        owner_pos = chosen.get(s.player_id, s.snapshot.leader.fight_pos)
+        available = [p for p in positions if p not in taken]
+        if available:
+            owner_pos = owner_pos if owner_pos in available else available[0]
+            spec = spec | {"player": spec["player"] | {"pos": owner_pos}, "room_formation": True}
+    taken.add(spec["player"]["pos"])
+    free = [p for p in positions if p not in taken]
     heroes = list(spec.get("heroes", []))
     members = [(m.player_id, team_hero(s, m)) for m in team]
     members.extend((pid, hero) for pid, hero in (companions or {}).items())
-    for i, (pid, hero) in enumerate(members[: len(free)]):
+    # Reserve valid explicit choices first so a fallback cannot steal a later member's slot.
+    assigned = []
+    pending = []
+    for pid, hero in members:
         pos = chosen.get(pid, 0)
-        pos = pos if pos in free else free[0]
-        free.remove(pos)
+        if pos in free:
+            free.remove(pos)
+            assigned.append((hero, pos))
+        else:
+            pending.append(hero)
+    assigned.extend(zip(pending, free))
+    for i, (hero, pos) in enumerate(assigned):
         heroes.append(hero | {"livingId": max(used) + 1 + i, "pos": pos})
     return spec | {"heroes": heroes}
 
