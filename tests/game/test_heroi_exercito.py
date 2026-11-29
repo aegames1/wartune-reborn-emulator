@@ -150,8 +150,17 @@ async def test_skills_second_set_and_reset(tmp_path: Path) -> None:
         await g.until(150)
         g.client.send(5184, pb.PayTypeMsg(payType=0, type=0))  # abaixo do nível 25: grátis
         got = await g.until(150)
-        assert codes(got) == [61, 150]
-        assert pb.ArmyArmyMsg.FromString(got[1].body).simpleHeroInfo.skillScript == "30711,30811,"
+        got += await g.until(60)
+        got += await g.until(60)
+        assert codes(got) == [61, 150, 60, 60]
+        assert pb.UpdatedSkillMsg.FromString(got[0].body).resetResult
+        hero = pb.ArmyArmyMsg.FromString(got[1].body).simpleHeroInfo
+        assert (hero.skillScript, hero.skillPoint) == ("30711,30811,", 2)
+        restored = [pb.UpdatedSkillMsg.FromString(p.body) for p in got[2:]]
+        for msg, template_id in zip(restored, (30711, 30811), strict=True):
+            tpl = g.server.services.templates.get("SkillTempInfos", template_id)
+            assert tpl is not None
+            assert (msg.templateId, msg.index, msg.type) == (template_id, int(tpl["Index"]), 0)
 
 
 async def test_talent_grade_and_learn(tmp_path: Path) -> None:

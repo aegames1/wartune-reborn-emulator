@@ -69,7 +69,7 @@ O `battle.py` lê (pilhas, talento, runas e destino: [batalha.md](batalha.md)). 
 | C>S | Resposta | Fonte | Regra |
 |---|---|---|---|
 | 5185 aprender skill/talento | 150, 60 | visto (inglesa #1141-#1143) | pontos = nível/2 − graus gastos; talento por TalentTempInfos |
-| 5184 resetar skills | 61, 150 (+3) | cliente | grátis abaixo do 25; talento (type 1) 895 diamantes (`TalentView` inglês) |
+| 5184 resetar skills | 61, 150, 60 por skill inicial (+3) | cliente | grátis abaixo do 25; talento (type 1) 895 diamantes (`TalentView` inglês) |
 | 5187 subir talento | 4430, 4431, 3, 109 | cliente | ouro e EXP do jogador (dedução: desconta gp e totalGp) |
 | 8479 abrir 2º conjunto | 150, 3 | cliente | nível 38 (`SkillView`: `grades >= 38`); Second_SkillPoint diamantes (995) |
 | 8480 trocar conjunto | 150 | cliente | |

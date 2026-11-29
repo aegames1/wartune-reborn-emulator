@@ -94,7 +94,7 @@ async def skill_upgrade(s: GameSession, msg: pb.HeroAddPointReqMsg) -> None:
 @router.on(5184)
 async def skill_reset(s: GameSession, msg: pb.PayTypeMsg) -> None:
     """Reseta skills (type 0: grátis abaixo do nível 25, senão ResetSkill_NeedPay) ou talento (type
-    1: 895 diamantes). payType 0 aceita diamante vinculado. Resposta: 61, 150 e 3."""
+    1: 895 diamantes). payType 0 aceita diamante vinculado. Resposta: 61, 150, 60 por skill inicial e 3 (se pago)."""
     snap, hero = leader(s)
     templates, c = s.ctx.templates, snap.character
     talent = msg.type == 1
@@ -123,6 +123,14 @@ async def skill_reset(s: GameSession, msg: pb.PayTypeMsg) -> None:
     await s.ctx.characters.save(c, hero, *([spent] if spent else []))
     s.send(S_SKILL_RESET, pb.UpdatedSkillMsg(resetResult=True, type=msg.type))
     _army(s)
+    if not talent:
+        # Packet 61 clears every client SkillInfo; packet 150 only updates skillScript.
+        # Replay retained skills so the client restores their grades and next template IDs.
+        script = hero.skill_script2 if hero.skill_index == 1 else hero.skill_script
+        for template_id in filter(None, script.split(",")):
+            tpl = skill(templates, template_id)
+            if tpl is not None:
+                s.send(S_SKILL, pb.UpdatedSkillMsg(templateId=int(template_id), index=int(tpl["Index"]), type=0))
     if cost:
         _player(s)
 
