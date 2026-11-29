@@ -66,21 +66,52 @@ def _of_type(msg: pb.RoomReqMsg, rooms: list[Room]) -> list[Room]:
     return [r for r in rooms if r.type == msg.roomType]
 
 
+def companion_room_player(room: Room, pid: int) -> pb.RoomPlayerMsg:
+    from ..builders.login import complete
+
+    hero = room.companions[pid]
+    return complete(pb.RoomPlayerMsg(
+        heroId=pid, playerId=pid, armyId=pid, grades=hero["grade"],
+        nickName=hero["nickName"], templateId=hero["tempId"],
+        arm=hero.get("slotAvata", ""), cloth=hero.get("clothAvate", ""),
+        fightingCapacity=hero.get("fightCapacity", 0), campaignId=room.campaign,
+        onlineState=True, roomId=room.id, count=len(room.members),
+        currentRoomIndex=room.seats.index(pid), playerState=READY,
+    ))
+
+
+def _fill_companions(s: GameSession, room: Room) -> None:
+    if room.type != PVE or s.ctx.world.settings.get("dungeon_companions") is not True:
+        return
+    if s.snapshot is None or s.snapshot.leader is None:
+        return
+    from ..arena import copy_hero
+
+    # Prototype: use the owner's valid class, appearance and skills, not invented template IDs.
+    hero = copy_hero(s.snapshot, s.ctx.templates, s.ctx.clock.now())
+    for index in range(1, room.capacity):
+        if s.ctx.rooms.add_companion(room, dict(hero, nickName=f"Companion {index}")) is None:
+            break
+
+
 def _members_msg(s: GameSession, room: Room) -> pb.RoomPlayerListMsg:
     out = pb.RoomPlayerListMsg()
     for index, pid in enumerate(room.seats):
         other = s.ctx.online.get(pid) if pid > 0 else None
-        if other is None or other.snapshot is None or other.snapshot.leader is None:
-            continue  # offline some da lista; a sessão dele já saiu pelo on_disconnect
-        snap = other.snapshot
-        entry = space.room_player(
-            snap,
-            s.ctx.templates,
-            other.space_pos or (0, 0),
-            room.campaign,
-            s.ctx.clock.now(),
-            cloth=rules.cloth_avatar(snap, s.ctx.templates),
-        )
+        if pid in room.companions:
+            entry = companion_room_player(room, pid)
+        elif other is not None and other.snapshot is not None and other.snapshot.leader is not None:
+            snap = other.snapshot
+            entry = space.room_player(
+                snap,
+                s.ctx.templates,
+                other.space_pos or (0, 0),
+                room.campaign,
+                s.ctx.clock.now(),
+                cloth=rules.cloth_avatar(snap, s.ctx.templates),
+            )
+        else:
+            continue
         entry.roomId, entry.count, entry.currentRoomIndex, entry.playerState = (
             room.id,
             len(room.members),
@@ -182,6 +213,7 @@ async def create_room(s: GameSession, msg: pb.RoomReqMsg) -> None:
     room = s.ctx.rooms.create(s.player_id, seats, msg.password, msg.roomType)
     if room.type == VEHICLE:
         room.campaign = vh.CAMPAIGN  # a sala de veículo só leva à batalha de tanques
+    _fill_companions(s, room)
     s.send(S_ROOM, _room_msg(s, room))
     _sync(s, room)
     if room.type == PVE:

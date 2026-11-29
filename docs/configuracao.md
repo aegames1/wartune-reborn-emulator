@@ -145,3 +145,17 @@ de `game/battle.py` (`FORMULA`); chave ausente usa o padrão do código. `defenc
 ```sql
 UPDATE game_settings SET value = json_set(value, '$.crit_damage', 2.0) WHERE key = 'battle_formula';  -- SQLite
 ```
+
+
+### Experimental dungeon companions
+
+Opt-in: fill PvE rooms with temporary AI copies of the room creator (same class and stats).
+They are ready automatically, receive no rewards, and appear in the lobby and battles only.
+Enable before restarting the server:
+
+```sql
+INSERT INTO game_settings (key, value) VALUES ('dungeon_companions', 'true')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+```
+
+Disable by deleting that row and restarting. No character records are created.

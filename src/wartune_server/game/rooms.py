@@ -30,6 +30,7 @@ class Room:
     rewarded: set[int] = field(default_factory=set)  # prontos com o ``isGet`` (usar a entrada do dia)
     state: int = IN_USE  # RoomMsg/RoomStateRspMsg.roomState (5037)
     type: int = PVE  # RoomMsg.roomType
+    companions: dict[int, dict] = field(default_factory=dict)
     positions: dict[int, int] = field(default_factory=dict)  # userId -> heroPos da formação da equipe (8277)
 
     def __post_init__(self) -> None:
@@ -48,6 +49,7 @@ class Rooms:
         self._rooms: dict[int, Room] = {}
         self._of: dict[int, int] = {}  # userId -> roomId
         self._ids = itertools.count(1)
+        self._companion_ids = itertools.count(1_400_000_000)
 
     def get(self, room_id: int) -> Room | None:
         return self._rooms.get(room_id)
@@ -74,6 +76,16 @@ class Rooms:
         self._of[player_id] = room.id
         return True
 
+    def add_companion(self, room: Room, hero: dict) -> int | None:
+        if room.type != PVE or room.state != IN_USE or OPEN not in room.seats:
+            return None
+        pid = next(self._companion_ids)
+        if not self.join(room, pid):
+            return None
+        room.companions[pid] = dict(hero, userId=pid, heroId=pid, side=1, type=1)
+        room.ready.add(pid)
+        return pid
+
     def leave(self, player_id: int) -> tuple[Room, bool] | None:
         """Tira o jogador da sala. Devolve (sala, dissolvida); o dono sair dissolve a sala."""
         room = self.of(player_id)
@@ -86,6 +98,9 @@ class Rooms:
             return room, True
         room.seats[room.seats.index(player_id)] = OPEN
         room.ready.discard(player_id)
+        room.rewarded.discard(player_id)
+        room.companions.pop(player_id, None)
+        room.positions.pop(player_id, None)
         del self._of[player_id]
         return room, False
 
@@ -97,7 +112,7 @@ class Rooms:
 
     def hand_over(self, room: Room, player_id: int) -> bool:
         """Dono passa o comando para outro membro da sala."""
-        if player_id not in room.members or player_id == room.master:
+        if player_id not in room.members or player_id == room.master or player_id in room.companions:
             return False
         room.master = player_id
         room.ready.discard(player_id)  # o dono não tem "pronto"

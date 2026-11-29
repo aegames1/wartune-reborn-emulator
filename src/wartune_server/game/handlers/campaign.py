@@ -746,8 +746,10 @@ def _start_battle(
     _node_update(s, camp, FIGHTING, user=True)
 
     team = [m for m in mates(s) if m.battle is None and m.campaign is not None and not m.campaign.fighting]
-    if team:
-        spec = _with_team(s, spec, team)
+    room = s.ctx.rooms.of(s.player_id)
+    companions = room.companions if room is not None and room.state == PLAYING and c.run is not None else {}
+    if team or companions:
+        spec = _with_team(s, spec, team, companions=companions)
         for m in team:  # (visto) 232017 #7911-#7913: o 128 em combate com o userId de quem atacou e o 157 para todos
             assert m.campaign is not None
             m.campaign.fighting = camp
@@ -846,21 +848,27 @@ def team_hero(s: GameSession, m: GameSession) -> dict[str, Any]:
     return hero
 
 
-def _with_team(s: GameSession, spec: dict[str, Any], team: list[GameSession]) -> dict[str, Any]:
+def _with_team(
+    s: GameSession, spec: dict[str, Any], team: list[GameSession],
+    *, companions: Mapping[int, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Os outros da sala entram na luta como heróis do lado 1 (``arena.copy_hero``, com o ``userId`` deles: o
     cliente de cada um acha o seu herói). Lutam sozinhos (automático): o 157 vai para todos, as ordens não."""
-    used = [u["livingId"] for k in ("soldiers", "heroes") for u in spec.get(k, [])]
+    used = [u["livingId"] for k in ("soldiers", "heroes", "pets") for u in spec.get(k, [])]
     used += [u["livingId"] for w in spec.get("reinforce", []) for u in w] + [spec["player"]["livingId"]]
-    taken = {u["pos"] for u in spec.get("soldiers", []) if u.get("side") == 1} | {spec["player"]["pos"]}
+    taken = {u["pos"] for k in ("soldiers", "heroes", "pets") for u in spec.get(k, []) if u.get("side") == 1}
+    taken.add(spec["player"]["pos"])
     free = [p for p in TEAM_POS if p not in taken]
     room = s.ctx.rooms.of(s.player_id)
     chosen = room.positions if room is not None else {}  # a formação da sala (8277), se o lugar estiver livre
     heroes = list(spec.get("heroes", []))
-    for i, m in enumerate(team[: len(free)]):
-        pos = chosen.get(m.player_id, 0)
+    members = [(m.player_id, team_hero(s, m)) for m in team]
+    members.extend((pid, hero) for pid, hero in (companions or {}).items())
+    for i, (pid, hero) in enumerate(members[: len(free)]):
+        pos = chosen.get(pid, 0)
         pos = pos if pos in free else free[0]
         free.remove(pos)
-        heroes.append(team_hero(s, m) | {"livingId": max(used) + 1 + i, "pos": pos})
+        heroes.append(hero | {"livingId": max(used) + 1 + i, "pos": pos})
     return spec | {"heroes": heroes}
 
 
