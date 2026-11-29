@@ -356,6 +356,11 @@ async def sync_pos(s: GameSession, msg: pb.PosMoveMsg) -> None:
 
 @router.on(8196)
 async def node_lock(s: GameSession, msg: pb.NodeLockReqMsg) -> None:
+    if s.campaign is not None and s.campaign.is_warfield:
+        from .warfield import guardian_alert
+
+        guardian_alert(s, msg.nodeId, msg.lock)
+        return
     node = s.campaign.node(msg.nodeId) if s.campaign else None
     if node is not None and msg.lock and node["attackTypes"] == AGGRESSIVE and node["state"] == NORMAL:
         c = _map(s)
