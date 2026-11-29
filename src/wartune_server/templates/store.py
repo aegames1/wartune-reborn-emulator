@@ -120,7 +120,7 @@ async def load(engine: AsyncEngine) -> GameTemplates:
     return GameTemplates(categories, nested)
 
 
-async def export_xml(engine: AsyncEngine) -> bytes:
+async def export_xml(engine: AsyncEngine, *, historical_titles: bool = False) -> bytes:
     """O ``tempinfos.xml`` do banco, comprimido em zlib como o oficial (o cliente descomprime)."""
     tree = _children(await _all(engine))
     root = ElementTree.Element("root")
@@ -130,5 +130,9 @@ async def export_xml(engine: AsyncEngine) -> bytes:
             build(ElementTree.SubElement(parent, tag, json.loads(attrs)), child_id)
 
     build(root, None)
+    if historical_titles:
+        from .title_bonuses import restore_xml
+
+        restore_xml(root)
     ElementTree.indent(root, space="  ")
     return zlib.compress(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True), 9)

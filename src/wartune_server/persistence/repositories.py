@@ -400,6 +400,20 @@ class SqlArenaRepository(_Repo):
         query = query.order_by(score.desc(), Arena.character_id).limit(limit)  # type: ignore[attr-defined]
         return list(await self._s.scalars(query))
 
+    async def pet_week_logs(self, server_id: int, start: datetime, end: datetime) -> list[ChallengeLog]:
+        """All scored Sylph Arena attacks in the week, not just the UI's last ten."""
+        log: Any = ChallengeLog
+        query = (
+            select(log)
+            .join(Character, Character.id == log.character_id)
+            .where(
+                Character.server_id == server_id, log.kind == 1, log.is_attack.is_(True),
+                log.created_at >= start, log.created_at <= end,
+            )
+            .order_by(log.created_at, log.id)
+        )
+        return list(await self._s.scalars(query))
+
     async def logs(self, character_id: int, kind: int, limit: int) -> list[ChallengeLog]:
         query = (
             select(ChallengeLog)

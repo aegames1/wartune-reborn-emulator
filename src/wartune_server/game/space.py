@@ -116,11 +116,18 @@ def present(s: GameSession, announce: bool = True) -> None:
 
 
 def back(s: GameSession) -> None:
-    """8688: o jogador pediu para ir à cidade do céu; o 4606 troca a cena."""
-    if s.space_pos is None:
-        enter(s, S_RETURN)
-    else:
-        s.send(S_RETURN, pb.RoomEnterMsg(result=1, player=[member(s)]))
+    """Rebuild the Sky City model before forcing the client to return to it."""
+    if s.snapshot is None or s.snapshot.character.novice_process < POST_TUTORIAL:
+        return
+
+    known = s.space_pos is not None
+    # Room creation can dispose SpaceManager.model even if the server still
+    # has a space position. The 4606 handler reads that model without setup.
+    # Send 4595 first; unlike 4606 it initializes the model, but may not switch
+    # scenes (e.g. from the castle). Then send 4606 to force the scene switch.
+    enter(s, S_CREATE, show=False)
+    s.send(S_RETURN, pb.RoomEnterMsg(result=1, player=[member(s)]))
+    present(s, announce=not known)
 
 
 def move(s: GameSession, path: list[tuple[int, int]]) -> None:

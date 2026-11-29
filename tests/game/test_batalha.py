@@ -95,6 +95,28 @@ needs_templates = pytest.mark.skipif(not TEMPLATES.exists(), reason="precisa de 
 
 
 @needs_templates
+def test_boss_living_ids_are_unique_with_player_troops() -> None:
+    from wartune_server.domain.models import Pawn
+    from wartune_server.game.handlers import singlepass
+
+    templates = _templates()
+    snap = SimpleNamespace(pawns=[Pawn(1, 10101, castle_count=738, army_count=162)], buildings=[])
+    session: Any = SimpleNamespace(snapshot=snap, ctx=SimpleNamespace(templates=templates))
+    spec = singlepass.boss_spec(session, {"TemplateId": "1011", "Live": "750"}, 750, 32)
+    b, _ = _battle(templates=templates, **spec)
+    prepare = b.prepare_msg()
+    roles = [*prepare.soldiers, *prepare.heros, *prepare.pets]
+    assert len(prepare.soldiers) == 2
+    assert len(roles) == len({role.livingId for role in roles}) == 4
+    assert {role.livingId for role in roles if role.side == 1} == {1, 2, 3}
+    boss = next(role for role in prepare.heros if role.side == 2)
+    assert boss.hp == 750 and singlepass.boss_left(b) == 750
+    _unit(b, boss.livingId).hp = 0
+    assert singlepass.boss_left(b) == 0
+    assert all(_unit(b, living_id).alive for living_id in (1, 2, 3))
+
+
+@needs_templates
 def test_passiva_vira_buffer_no_157_e_da_furia_por_golpe() -> None:
     b, sent = _battle()
     hero = next(h for h in b.prepare_msg().heros if h.livingId == 3)
@@ -435,3 +457,134 @@ async def test_qte_rage_lost_before_execution(monkeypatch: pytest.MonkeyPatch) -
     _unit(b, 3).sp = 0
     assert await b._resolve_qte(skill) == 30000
     assert not b.qte_success()
+
+
+def _healing_battle() -> tuple[bt.Battle, list[tuple[int, Message]]]:
+    common = {"UseWay": "1", "CountWay": "7", "MasterType": "3", "ActionId": "30020"}
+    skills = [
+        (31211, "312", "5", -50, -100, -35, ""),
+        (31221, "312", "5", -65, -200, -35, ""),
+        (31222, "312", "5", -65, -200, -35, "31222"),
+        (31231, "312", "5", -85, -300, -35, ""),
+        (31232, "312", "5", -85, -300, -35, "31232"),
+        (31321, "313", "3", 0, 0, -30, "30711"),
+        (31322, "313", "3", 0, 0, -30, "30712"),
+        (31421, "314", "3", -110, -400, -60, "31301"),
+        (31422, "314", "3", -133, -500, -60, "31301"),
+    ]
+    buffers = [
+        (31222, 15, 2, 2, 0, -10),
+        (31232, 15, 2, 2, 0, -15),
+        (30711, 33, 1, 5, 0, 5),
+        (30712, 33, 1, 7, 0, 5),
+        (31301, 6, 4, 1, 10, 0),
+        (30411, 14, 5, -1, 0, 4),
+    ]
+    templates = GameTemplates({
+        "SkillTempInfos": [
+            common | {
+                "TemplateId": str(skill), "SonType": family, "AcceptObject": accept,
+                "Parameter1": str(p1), "Parameter2": str(p2), "Cost": str(cost), "BufferIds": buff,
+            }
+            for skill, family, accept, p1, p2, cost, buff in skills
+        ],
+        "SkillBufferTempInfos": [
+            {"Id": str(i), "AttackType": str(kind), "AttackWay": str(way), "ValidCount": str(turns),
+             "AttackValue": str(value), "ValuePercent": str(pct)}
+            for i, kind, way, turns, value, pct in buffers
+        ],
+    })
+    b, sent = _battle(templates=templates)
+    hero = _unit(b, 3)
+    hero.stats["MagicAttack"] = 1000
+    hero.sp = 100
+    hero.hp, hero.max_hp = 500, 2000
+    b.formula = dict(b.formula, spread=0)
+    b.units.append(bt.Unit(6, bt.PLAYER_SIDE, 200, [], 0, dict(hero.stats), 1000))
+    b.units.append(bt.Unit(7, bt.PLAYER_SIDE, 0, [], 0, dict(hero.stats), 1000))
+    return b, sent
+
+
+@pytest.mark.parametrize(("skill", "heal", "buff"), [
+    (31211, 600, None),
+    (31221, 850, None),
+    (31222, 850, 31222),
+    (31231, 1150, None),
+    (31232, 1150, 31232),
+])
+def test_restoration_targets_lowest_hp_ratio(skill: int, heal: int, buff: int | None) -> None:
+    b, sent = _healing_battle()
+    hero, ally = _unit(b, 3), _unit(b, 6)
+    # Ally has lower percentage HP (20% versus 25%), despite missing less total HP.
+    # Defence must not reduce healing.
+    ally.stats["MagicDefence"] = 10000
+    hero.skills = [skill]
+    b.order(3, skill)
+    assert isinstance(sent[-1][1], pb.HeroOrderMsg)
+    assert list(sent[-1][1].targetIndexs) == [6]
+    b._act(hero, skill)
+    attack = next(m for c, m in reversed(sent) if c == bt.S_ATTACK)
+    assert isinstance(attack, pb.AttackOrderMsg)
+    assert [(d.livingId, d.damageValue, d.leftValue) for d in attack.damages] == [
+        (6, -min(heal, 800), min(1000, 200 + heal)),
+    ]
+    assert hero.hp == 500
+    assert hero.sp == 65
+    assert _unit(b, 4).hp == 750
+    assert _unit(b, 7).hp == 0
+    assert [x.templateId for x in attack.buffers] == ([buff] if buff else [])
+
+
+def test_restoration_self_healing_and_empowerment() -> None:
+    b, sent = _healing_battle()
+    hero, ally = _unit(b, 3), _unit(b, 6)
+    ally.hp = ally.max_hp
+    b._apply(hero, hero, 30411)
+    b._act(hero, 31211)
+    assert hero.hp == 500 + 624
+    attack = next(m for c, m in reversed(sent) if c == bt.S_ATTACK)
+    assert isinstance(attack, pb.AttackOrderMsg)
+    assert attack.damages[0].damageValue == -624
+
+
+@pytest.mark.parametrize(("skill", "duration"), [(31321, 5), (31322, 7)])
+def test_suntoria_heals_allies_without_direct_damage(skill: int, duration: int) -> None:
+    b, sent = _healing_battle()
+    hero, ally = _unit(b, 3), _unit(b, 6)
+    b._act(hero, skill)
+    attack = next(m for c, m in reversed(sent) if c == bt.S_ATTACK)
+    assert isinstance(attack, pb.AttackOrderMsg)
+    assert {d.livingId for d in attack.damages} == {3, 6}
+    assert all(d.damageValue == 0 for d in attack.damages)
+    assert {(x.targetId, x.curTurn) for x in attack.buffers} == {(3, duration), (6, duration)}
+    b._turn_buffs(hero)
+    b._turn_buffs(ally)
+    assert (hero.hp, ally.hp, _unit(b, 4).hp) == (600, 250, 750)
+    assert hero.sp == 70
+
+
+def test_suntoria_qte_replaces_normal_regeneration() -> None:
+    b, _ = _healing_battle()
+    hero, ally = _unit(b, 3), _unit(b, 6)
+    b._act(hero, 31321)
+    b._act(hero, 31322)
+    assert [x.row["Id"] for x in b.buffs if x.target == 6 and x.active] == ["30712"]
+    b._turn_buffs(ally)
+    assert ally.hp == 250
+
+
+@pytest.mark.parametrize(("skill", "heal"), [(31421, 1500), (31422, 1830)])
+def test_blessed_light_heals_allies_and_grants_rage(skill: int, heal: int) -> None:
+    b, sent = _healing_battle()
+    hero, ally = _unit(b, 3), _unit(b, 6)
+    ally.max_hp = 4000
+    b._act(hero, skill)
+    attack = next(m for c, m in reversed(sent) if c == bt.S_ATTACK)
+    assert isinstance(attack, pb.AttackOrderMsg)
+    assert {d.livingId: d.damageValue for d in attack.damages} == {3: -min(heal, 1500), 6: -heal}
+    assert hero.hp == 2000
+    assert ally.hp == 200 + heal
+    assert hero.sp == 50
+    assert ally.sp == 10
+    assert _unit(b, 4).hp == 750
+    assert _unit(b, 7).hp == 0

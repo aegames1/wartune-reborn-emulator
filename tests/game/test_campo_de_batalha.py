@@ -177,10 +177,31 @@ def test_pvp_perde_15_por_cento_e_ganha_20_mais_1_a_cada_20() -> None:
     assert [bf.pvp_gain(n) for n in (100, 115, 127, 30, 72)] == [25, 25, 26, 21, 23]
 
 
-def test_4002_tem_guardioes_vivos_do_time_2_e_o_4005_nao() -> None:
-    alive = {n % 1000 for n, node in bf.field_nodes(4002).items() if node["masterType"] == 42 and node["state"] == 1}
-    assert alive == {13, 14, 15, 16, 17, 18}
-    assert not [n for n in bf.field_nodes(4005).values() if n["masterType"] == 42 and n["state"] == 1]
+def test_all_fields_spawn_guardians() -> None:
+    for cid in bf.FIELDS:
+        assert {n % 1000 for n, node in bf.field_nodes(cid).items()
+                if node["masterType"] == 42 and node["state"] == 1} == set(range(13, 25))
+
+
+async def test_guardian_alert_waits_for_arrival(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bf.random, "choice", lambda sides: sides[-1])
+    async with logged_in(tmp_path, novice=30001, clock=FakeClock(IN_4007)) as g:
+        await _at_field(g, 4007)
+        s = g.server.online.get(g.user_id)
+        assert s is not None and s.campaign is not None
+        s.campaign.pos = (133, 66)
+        camp = 4007021
+        g.client.send(8196, pb.NodeLockReqMsg(nodeId=camp, lock=True))
+        got = await g.idle()
+        assert 4105 in _codes(got) and 157 not in _codes(got)
+        g.client.send(8196, pb.NodeLockReqMsg(nodeId=camp, lock=False))
+        assert 4122 in _codes(await g.idle())
+        g.client.send(5125, pb.CampaignReqMsg(paraInt1=camp, paraBool1=True))
+        assert 157 not in _codes(await g.idle())
+        g.client.send(8196, pb.NodeLockReqMsg(nodeId=camp, lock=True))
+        assert 4105 in _codes(await g.idle())
+        g.client.send(5125, pb.CampaignReqMsg(paraInt1=camp, paraBool1=True))
+        assert 157 in _codes(await g.idle())
 
 
 def test_lados_e_vencedor_pelos_pontos_do_lado() -> None:

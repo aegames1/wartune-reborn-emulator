@@ -301,7 +301,7 @@ async def enter_field(s: GameSession, msg: pb.WorldBossMsg) -> None:
     mark = field.mark(s.player_id)
     mark.name, mark.server = snap.character.nickname or "", snap.server.name
     space.leave(s)
-    s.campaign = CampaignMap(cid, bf.field_nodes(cid), bf.CAMP[mark.team], warfield=cid)  # (visto #9477: 17,76)
+    s.campaign = CampaignMap(cid, {k: v for k, v in bf.field_nodes(cid).items() if k not in field.defeated}, bf.CAMP[mark.team], warfield=cid)  # (visto #9477: 17,76)
     room = pb.RoomCreatedMsg(createdType=ROOM_ENTER, isCross=True)
     room.room.campaignId = cid
     s.send(S_MAP, map_sync(s, ARMY_IDLE))  # (visto #14232 e #9475): 140 vem antes do 125 no campo
@@ -608,6 +608,14 @@ async def arrive(s: GameSession, camp: int, node: dict[str, Any]) -> None:
         if n in bf.EXIT_GATES:
             s.send(S_ALERT, _chat(DEAD_GATE, 7))
         return
+    if node["masterType"] == 42:
+        if (_guardian_ready(s, field, camp, node)
+                and (field.chases.get(camp) == s.player_id
+                     or (camp not in field.chases and _guardian_distance(c, node) <= 3))
+                and _guardian_distance(c, node) <= 30):
+            field.chases.pop(camp, None)
+            _guardian_fight(s, field, camp, node, chase=False)
+        return
     if n in bf.ENEMY_ENTRY and node["param1"] != mark.team:
         s.send(S_ALERT, _chat(ENEMY_BASE, 7))
     elif n == bf.DELIVER[3 - mark.team] and not mark.fighting and s.battle is None and camp not in field.busy:
@@ -722,6 +730,12 @@ def leave_field(s: GameSession) -> bool:
     c, snap = s.campaign, s.snapshot
     if c is None or not c.is_warfield or snap is None:
         return False
+    found = _field(s)
+    if found is not None:
+        field = found[0]
+        for camp, pid in list(field.chases.items()):
+            if pid == s.player_id:
+                _cancel_guardian(s.ctx, field, camp)
     if s.battle is not None:
         s.battle.cancel()
         s.battle = None
@@ -766,7 +780,8 @@ def _watch_path(s: GameSession, field: bf.Field, started: float) -> None:
     """Segue o trecho andado (``taxas.field_move_speed`` casas/s) e chama ``guardian_chase`` na casa em que o jogador
     entra no alcance; um 5124 novo troca o trecho e este para."""
     mark = field.mark(s.player_id)
-    if mark.path_at != started or s.campaign is None or not s.campaign.is_warfield:
+    if (mark.path_at != started or s.campaign is None or s.campaign.warfield != field.campaign_id
+            or field.settled or mark.dead or mark.fighting or s.battle is not None):
         return
     speed = float(taxas.get(s.ctx.world.settings, "field_move_speed"))
     if mark.carry:  # ENTERED_TEXT (visto #9958): "Movement speed is now decreased by 50%."
@@ -776,7 +791,8 @@ def _watch_path(s: GameSession, field: bf.Field, started: float) -> None:
     if pos is None:
         return
     s.campaign.pos = pos
-    if guardian_chase(s) or pos == mark.path[-1]:
+    guardian_chase(s)
+    if pos == mark.path[-1]:
         return
     asyncio.get_running_loop().call_later(1 / speed, _watch_path, s, field, started)
 
@@ -785,26 +801,66 @@ S_CHASE, S_NODE, S_NPC_MOVE = 4105, 128, 4122  # NPCChaseMsg, CampaignNodeUpdate
 FIGHTING_NODE, ALIVE_NODE, DOWN_NODE = 4, 1, 8  # 128 nodeState na luta e de volta (visto #10210, #10341)
 
 
+def _guardian_ready(s: GameSession, field: bf.Field, camp: int, node: dict[str, Any]) -> bool:
+    mark = field.mark(s.player_id)
+    return (
+        not field.settled and s.ctx.clock.now() >= field.opened
+        and not mark.dead and not mark.fighting and s.battle is None
+        and node["masterType"] == 42 and node["state"] == ALIVE_NODE
+        and node["param1"] != mark.team and camp not in field.busy and camp not in field.defeated
+    )
+
+
+def _guardian_distance(c: CampaignMap, node: dict[str, Any]) -> float:
+    return ((c.pos[0] - node["posX"]) ** 2 + (c.pos[1] - node["posY"]) ** 2) ** 0.5
+
+
+def _cancel_guardian(ctx: GameContext, field: bf.Field, camp: int) -> None:
+    if field.chases.pop(camp, None) is None:
+        return
+    node = bf.field_nodes(field.campaign_id).get(camp)
+    if node is not None and camp not in field.defeated:
+        _to_map(ctx, field, S_NPC_MOVE, pb.NPCMoveMsg(id=camp, curPosX=node["posX"], curPosY=node["posY"]))
+
+
+def guardian_alert(s: GameSession, camp: int, lock: bool) -> None:
+    """8196: the client requests pursuit or reports that it escaped."""
+    c, found = s.campaign, _field(s)
+    if c is None or found is None:
+        return
+    field = found[0]
+    if not lock:
+        if field.chases.get(camp) == s.player_id:
+            _cancel_guardian(s.ctx, field, camp)
+        return
+    node = c.nodes.get(camp)
+    if (node is None or not _guardian_ready(s, field, camp, node)
+            or camp in field.chases or s.player_id in field.chases.values()
+            or _guardian_distance(c, node) > 30):
+        return
+    field.chases[camp] = s.player_id
+    mark = field.mark(s.player_id)
+    _to_map(s.ctx, field, S_CHASE, pb.NPCChaseMsg(nodeId=camp, armyId=s.player_id,
+                                                curPosX=c.pos[0], curPosY=c.pos[1], serverName=mark.server))
+
+
 def guardian_chase(s: GameSession) -> bool:
-    """Um guardião vivo do outro lado (``bf.ALIVE_GUARDIANS``) a até ``taxas.field_guardian_range`` casas persegue e
-    puxa luta. Ordem (visto 121453 #10205-#10211): 4105 (nó, exército e a posição do jogador), 4494 (state 2),
-    128 nodeState 4 (userId, param1 = lado do guardião) e o 157."""
-    c, snap = s.campaign, s.snapshot
-    found = _field(s)
-    if c is None or snap is None or found is None or s.battle is not None:
+    """Start pursuit, not combat. The client animates it and sends 5125 on contact."""
+    c, found = s.campaign, _field(s)
+    if c is None or found is None:
         return False
     field = found[0]
-    mark = field.mark(s.player_id)
-    if mark.dead or mark.fighting:
-        return False
-    reach = int(taxas.get(s.ctx.world.settings, "field_guardian_range"))
-    x, y = c.pos
+    for camp, pid in list(field.chases.items()):
+        if pid == s.player_id:
+            node = c.nodes.get(camp)
+            if node is None or _guardian_distance(c, node) > 30:
+                _cancel_guardian(s.ctx, field, camp)
+            else:
+                return False
     for camp, node in c.nodes.items():
-        n = camp - c.warfield * 1000
-        if (n in bf.ALIVE_GUARDIANS.get(c.warfield, ()) and camp not in field.busy and node["param1"] != mark.team
-                and max(abs(node["posX"] - x), abs(node["posY"] - y)) <= reach):  # fmt: skip
-            _guardian_fight(s, field, camp, node)
-            return True
+        if _guardian_ready(s, field, camp, node) and camp not in field.chases and _guardian_distance(c, node) <= 15:
+            guardian_alert(s, camp, True)
+            return camp in field.chases
     return False
 
 
@@ -814,6 +870,9 @@ def _guardian_fight(s: GameSession, field: bf.Field, camp: int, node: dict[str, 
 
     c, mark = s.campaign, field.mark(s.player_id)
     assert c is not None
+    for other, pid in list(field.chases.items()):
+        if pid == s.player_id:
+            _cancel_guardian(s.ctx, field, other)
     field.busy.add(camp)
     mark.fighting = True
     side = int(node["param1"])
@@ -858,7 +917,10 @@ async def _guardian_over(s: GameSession, field: bf.Field, camp: int, node: dict[
                                                serverName=mark.server))  # fmt: skip
         # TODO(inventado): o oficial vencido (não visto) fica de pé, senão o lado perde a entrega
         if c is not None and here and camp - cid * 1000 not in bf.DELIVER.values():
-            c.nodes.pop(camp, None)
+            field.defeated.add(camp)
+            for other in players_in(ctx, field):
+                if other.campaign is not None:
+                    other.campaign.nodes.pop(camp, None)
             _to_map(ctx, field, S_NODE, pb.CampaignNodeUpdateMsg(nodeId=camp, nodeState=DOWN_NODE,
                                                                param1=int(node["param1"])))  # fmt: skip
             _to_map(ctx, field, S_CROSS, _cross((s, c.pos, 0)))

@@ -114,6 +114,13 @@ async def push_level(s: GameSession, before: int) -> None:
         if target is not None and target.army_count < lead:
             s.send(S_SHORT)
         s.send(S_CASTLE_PAWNS, pawns)
+    from ..titles import TITLE_LEVEL
+
+    if before < TITLE_LEVEL <= snap.character.grades:
+        from . import events
+
+        await events.title_ranks(s)
+        events.send_titles(s)
     _army(s, cards=False)  # os 4902 já foram antes do 100
     fund_opened(s, before)
 
@@ -215,7 +222,7 @@ def army_tick(now: datetime) -> int:
     return int((now.timestamp() - ARMY_PHASE) // ARMY_REFRESH)
 
 
-def _army_refresh(s: GameSession, now: datetime) -> None:
+async def _army_refresh(s: GameSession, now: datetime) -> None:
     """150 (com o 4902 quando há cartas) e 4434 uma vez por janela de 5 min do servidor, para todos: (visto) nas
     seis capturas inglesas, de 300 em 300 s, todos com ``time % 300`` ≈ 180,7 (oficial_encantar #230, #487, #744;
     171155 #292, #774), quase sempre logo antes do 20008 do cliente e do 4234; também nas turcas (meydan_okuma
@@ -227,6 +234,12 @@ def _army_refresh(s: GameSession, now: datetime) -> None:
         s.army_tick = tick
     elif tick != s.army_tick:
         s.army_tick = tick
+        from ..titles import TITLE_LEVEL
+        from . import events
+
+        if s.snapshot is not None and s.snapshot.character.grades >= TITLE_LEVEL:
+            await events.title_ranks(s)
+            events.send_titles(s)
         _army(s)
         send_king(s)
 
@@ -255,7 +268,7 @@ async def synchronized_time(s: GameSession, _: object) -> None:
     if s.snapshot is not None:
         from .events import rate_refresh  # events importa este módulo
 
-        _army_refresh(s, now)
+        await _army_refresh(s, now)
         rate_refresh(s, now)
     s.send(S_TIME, pb.SynchronizedTimeMsg(sysCurtime=b.fmt_time(gameday.local(now))))
     from ..first_charge import refresh as refresh_first_charge
