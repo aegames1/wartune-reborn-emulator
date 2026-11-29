@@ -1955,7 +1955,7 @@ def _dungeon_loot(s: GameSession, battle: Battle, camp: int, won: bool) -> _Loot
     if loot.finished:
         end = [
             (rules.CAMPAIGN_CONDITION, cid, 1),
-            (rules.SOLO_CONDITION, int(_campaign_row(s, cid).get("Capacity") or 0), 1),
+            (rules.SOLO_CONDITION, min(2, int(_campaign_row(s, cid).get("Capacity") or 0)), 1),
         ]
         for kind, para1, value in end:
             for q in rules.quest_event(snap, templates, kind, para1, value):
