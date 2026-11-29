@@ -990,7 +990,9 @@ class Battle:
         value = value * (100 + taken_pct) / 100 + taken_flat
         value *= (100 + self._improve) / 100 * spread * resist_factor(unit, target, f)
         crit_pct, crit_flat = self._mods(unit, {CRIT})
-        crit = self.rng.random() < 1 - f["crit_base"] ** unit.stats["ForceHit"] + (crit_pct + crit_flat) / 100
+        crit = row.get("SonType") == "208" or (
+            self.rng.random() < 1 - f["crit_base"] ** unit.stats["ForceHit"] + (crit_pct + crit_flat) / 100
+        )
         if crit:
             value *= f["crit_damage"] + self._mods(unit, {CRIT_DAMAGE})[0] / 100
         block = self.rng.random() < 1 - f["block_base"] ** target.stats["Parry"]
@@ -1034,8 +1036,26 @@ class Battle:
             targets = [u for u in self.units if u.alive and u.side == PLAYER_SIDE]
         else:
             targets = self._targets(unit, skill) if unit.alive else []
+        # Multi-shot (SonType 208): two logical attacks, but action 20020 has one animation hit.
+        # Parameters are per shot; choose a living target independently for each shot.
+        multi = row.get("SonType") == "208" and not kills
+        if multi:
+            hits = 1
+            targets = []
+        def multishot_targets() -> Iterable[Unit]:
+            for _ in range(2):
+                pool = [
+                    u for u in self.units if u.alive and u is not unit
+                    and (u.side != unit.side or self._has(unit, {CONFUSED}))
+                ]
+                if not pool or not unit.alive:
+                    break
+                target = self.rng.choice(pool)
+                targets.append(target)
+                yield target
+
         dealt = 0
-        for target in targets:
+        for target in multishot_targets() if multi else targets:
             if target is unit and row.get("AcceptObject") == SELF:  # (visto #562) Fury: dano 0, leftValue 0
                 msg.damages.add(livingId=unit.living_id, damageType=DAMAGE_HP, damageValue=0, leftValue=0, parry=False)
                 continue
@@ -1057,6 +1077,14 @@ class Battle:
                     elif target.side == PLAYER_SIDE and unit.side != PLAYER_SIDE:
                         self.hurt += value
                     dealt += target.side != unit.side
+                # The Flash client groups entries by target and animation hit. For a
+                # one-hit animation, combine repeated shots on the same target.
+                previous = next((d for d in msg.damages if d.livingId == target.living_id), None) if multi else None
+                if previous is not None:
+                    previous.damageValue += value
+                    previous.leftValue = target.hp
+                    previous.parry = previous.parry and block
+                    continue
                 msg.damages.add(
                     livingId=target.living_id,
                     damageType=DAMAGE_HP,
@@ -1071,6 +1099,8 @@ class Battle:
                 buff.way = ON_DEALT
                 for _ in range(dealt if buff.kind == RAGE else 0):
                     self._effect(buff, unit, ON_DEALT)
+        if multi:
+            targets = list({t.living_id: t for t in targets}.values())
         self._skill_buffs(unit, row, targets)
         if dealt and not self._has(unit, {RAGE_COST}):
             for buffer_id, chance in self._rage_procs.get(unit.living_id, {}).items():
