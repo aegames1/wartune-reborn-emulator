@@ -194,6 +194,10 @@ async def socket_login(s: GameSession, msg: pb.LoginReqMsg) -> None:
     from ..first_charge import refresh as refresh_first_charge
 
     await refresh_first_charge(s, push=False)
+    from ..titles import TITLE_LEVEL
+
+    if snap.character.grades >= TITLE_LEVEL:
+        await events.title_ranks(s)
     s.send(S_LOGIN_OK)
     _send(s, S_PLAYER_INFO, player_info(s, snap))
     _send(s, S_ARMY, army(s, snap)[0])

@@ -252,8 +252,8 @@ def titles_msg(s: GameSession) -> pb.AppellsMsg:
     snap = s.snapshot
     assert snap is not None
     # itens (22, 39, 203) e montarias (202: "Collect the mount Kitty UFO")
-    owned = {i.template_id for i in snap.items} | set(systems.avatars(rules.systems(snap), s.ctx.clock.now()))
-    extra = titles.counters(snap) | s.title_ranks
+    owned = titles.owned_templates(snap, s.ctx.clock.now())
+    extra = titles.counters(snap) | titles.rank_positions(snap) | s.title_ranks
     return titles.appells_msg(snap.character, s.ctx.templates, owned, extra)
 
 
@@ -305,6 +305,13 @@ async def title_ranks(s: GameSession) -> None:
         )
         pos[kind] = _pos([st.character_id for st in rows], me)
     s.title_ranks = pos
+    if snap.character.grades >= titles.TITLE_LEVEL:
+        st = ev.state(snap, titles.RANK_CACHE, now)
+        if st.id is None or titles.rank_positions(snap) != pos:
+            import json
+
+            st.text, st.updated_at = json.dumps(pos), now
+            await s.ctx.characters.save(st)
 
 
 def _pos(ids: Sequence[int | None], me: int) -> int:

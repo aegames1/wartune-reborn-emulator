@@ -9,12 +9,14 @@ a contribuição da guilda); o turco mostra 384 nos de Honor (CondtionType 7, o 
 
 from __future__ import annotations
 
+import json
 from collections.abc import Collection, Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 
 from ..domain.models import Character, EventState, PlayerSnapshot
 from ..protocol.messages import wartune_pb2 as pb
 from ..templates.repository import GameTemplates, Row
+from ..templates.title_bonuses import TITLE_LEVEL
 from . import events as ev
 from . import maze as mz
 from . import rules
@@ -25,7 +27,7 @@ HONOR, GUILD_OFFER, OWN_ITEM = "7", "10", "22"  # AppellInfos.CondtionType
 # contadores (Descript do template: "Accumulated 1000 Arena wins", "Cleared Lvl. 100 of the Forgotten Catacombs"...):
 # o progresso é o número e o título sai com ``progress >= Para``
 ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS = "2", "3", "4", "6", "8", "9"
-COUNTED = (HONOR, GUILD_OFFER, ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS, "12")
+COUNTED = (HONOR, GUILD_OFFER, ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS, "5", "12")
 # posições de ranking ("#1 in Battle Rating Rankings", "Top 10 in Arena Rankings", "#2 in Fishing Points Ranking"): o
 # progresso é a posição (0 = fora) e o título sai com ``0 < posição <= Para``; 26/40/41 pedem a posição exata (1, 2, 3)
 POWER, POWER_ARCHER, POWER_KNIGHT, POWER_MAGE, ARENA_RANK, CROSS = "15", "16", "17", "18", "14", "21"
@@ -82,6 +84,7 @@ def counters(snap: PlayerSnapshot) -> dict[str, int]:
     """O progresso das condições contadas que vêm do próprio jogador (sem ranking)."""
     out = {k: st.value for k, key in KEYS.items() if (st := ev.peek(snap, key)) is not None}
     out[CATACOMBS], out[NECROPOLIS] = mz.record(snap, mz.CATACOMBS), mz.record(snap, mz.NECROPOLIS)
+    out["5"] = snap.character.store_grade  # Soulmate: Soul Engraving level
     out[ASTRAL_10] = sum(st.grade >= 10 for st in snap.stars)  # "Own a Lvl. 10 Astral"
     return out
 
@@ -116,6 +119,57 @@ def _got(row: Row, progress: int, owned: Collection[int]) -> bool:
     return False
 
 
+RANK_CACHE = "title:rank_positions"
+
+
+def rank_positions(snap: PlayerSnapshot) -> dict[str, int]:
+    """Last authoritative ranking refresh, also available in offline snapshots."""
+    st = ev.peek(snap, RANK_CACHE)
+    return json.loads(st.text) if st is not None and st.text else {}
+
+
+def owned_templates(snap: PlayerSnapshot, now: datetime) -> set[int]:
+    """The same ownership check for the title packet and combat stats."""
+    owned = {i.template_id for i in snap.items if not i.expired(now)}
+    if snap.systems is not None:
+        sy = snap.systems
+        ends = {int(a): int(b) for a, b in (x.split(":") for x in sy.mount_expiry.split(",") if x)}
+        owned.update(
+            int(m) for m in sy.mount_avatars.split(",")
+            if m and (int(m) not in ends or ends[int(m)] > now.timestamp())
+        )
+    return owned
+
+
+def earned(c: Character, row: Row, progress: int, owned: Collection[int]) -> bool:
+    return c.grades >= TITLE_LEVEL and _got(row, progress, owned)
+
+
+def stat_bonuses(snap: PlayerSnapshot, templates: GameTemplates, now: datetime | None) -> list[Row]:
+    """Stack every acquired title's property rows (not only the displayed title).
+
+    The client AppellModel.getAdditionFromSkill sums even repeated skill IDs.
+    Reborn's current AppellInfos has no Buffs and Time is zero on all rows;
+    timed ranking/ownership titles follow the existing current eligibility.
+    """
+    c = snap.character
+    if c.grades < TITLE_LEVEL:
+        return []
+    extra = counters(snap) | rank_positions(snap)
+    owned = owned_templates(snap, now or datetime.now(UTC))
+    job = rules.job_type(c.job)
+    result: list[Row] = []
+    for row in templates.rows("AppellInfos"):
+        if not row.get("Skills") or int(row.get("Job") or 0) not in (0, job):
+            continue
+        if not earned(c, row, _progress(c, row, extra), owned):
+            continue
+        for skill in filter(None, row["Skills"].split(",")):
+            if prop := templates.get("SkillPropertyTempInfos", skill):
+                result.append(prop)
+    return result
+
+
 def appells_msg(
     c: Character, templates: GameTemplates, owned: Collection[int] = (), extra: Mapping[str, int] | None = None
 ) -> pb.AppellsMsg:
@@ -129,7 +183,7 @@ def appells_msg(
         progress = _progress(c, r, extra or {})
         # TODO(inventado): validDate de título ganho com ``Time`` (o inglês só mostrou títulos não ganhos)
         msg.appells.add(
-            appellId=int(r["TemplateId"]), isGet=_got(r, progress, owned), value=str(progress), validDate=NO_DATE
+            appellId=int(r["TemplateId"]), isGet=earned(c, r, progress, owned), value=str(progress), validDate=NO_DATE
         )
     return msg
 
