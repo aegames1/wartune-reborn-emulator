@@ -92,6 +92,7 @@ VICTORY, DEFEAT = 3, 4  # PrepareOverLivingMsg.calcType = SkillTempInfo 3 "Victo
 ALL_ENEMIES, SELF = "3", "4"  # SkillTempInfo.AcceptObject
 PASSIVE = "2"  # SkillTempInfo.UseWay: passiva (vira buffer no 157, não se usa)
 MAGIC = "2"  # SkillTempInfo.CountWay: 2 mágico (maga 30000/30711/30811), 1 e 3 físico (visto tutorial_en)
+HEALING_MAGIC = "7"  # mage support skills: Restoration, Suntoria, Blessed Light
 PLAYER_SIDE = 1
 AUTO = 1  # AttackModeMsg.mode / BattlePrepareMsg.attackModel
 TEAM_POS = (4, 7, 2, 5, 8)  # TODO(inventado) lugares dos outros jogadores no lado 1 (o 157 da captura não decodifica)
@@ -158,6 +159,7 @@ TEMPLATE_STATS = dict(
 PATK, PDEF, MATK, MDEF, HP, RAGE, RECEIVED, CRIT, CRIT_DAMAGE = 1, 2, 3, 4, 5, 6, 15, 16, 17
 STUN, CONFUSED, AMNESIA, DEALT, HP_PERCENT, DEALT2, IGNORE_PDEF, IGNORE_MDEF = 19, 38, 39, 20, 33, 40, 28, 29
 RAGE_COST = 11  # redução do custo de fúria (Castinator e talentos)
+HEALING_BOOST = 14  # Healing Empowerment: outgoing healing percentage
 REVIVE = 37  # buffer 103 "Revive" (Sacred Nirvana): volta com ValuePercent % da vida (dedução)
 NO_ACTION = {STUN, 101}  # 101 "昏迷，无法行动" (desmaio, não age)
 STAT_BUFF = {"PhyAttack": PATK, "PhyDefence": PDEF, "MagicAttack": MATK, "MagicDefence": MDEF}
@@ -969,15 +971,23 @@ class Battle:
 
     @staticmethod
     def _heals(row: Mapping[str, str]) -> bool:
-        """Cura: só o Parameter2 e negativo (visto: 40183 da Dinah, P1 0 P2 -50, dano -53 e -51 no aliado)."""
-        return int(row.get("Parameter1") or 0) == 0 and int(row.get("Parameter2") or 0) < 0
+        """Flat legacy heals (Dinah) and MATK-based mage heals (including QTE variants)."""
+        p1, p2 = int(row.get("Parameter1") or 0), int(row.get("Parameter2") or 0)
+        return (p1 == 0 and p2 < 0) or (
+            row.get("CountWay") == HEALING_MAGIC and (p1 < 0 or p2 < 0)
+        )
 
     def _targets(self, unit: Unit, skill: int) -> list[Unit]:
         row = self.templates.get("SkillTempInfos", skill) or {}
         if row.get("AcceptObject") == SELF:
             return [unit]
-        if row and self._heals(row):  # (dedução) o aliado com menos vida proporcional
+        # CountWay 7 distinguishes friendly mage skills from offensive skills that
+        # share AcceptObject=3. Use the same targeting for their enhanced templates.
+        friendly_magic = row.get("CountWay") == HEALING_MAGIC and row.get("SonType") in {"312", "313", "314"}
+        if friendly_magic or self._heals(row):
             allies = [u for u in self.units if u.alive and u.side == unit.side]
+            if friendly_magic and row.get("AcceptObject") == "3":
+                return sorted(allies, key=lambda u: u.living_id)
             return sorted(allies, key=lambda u: (u.hp / max(1, u.max_hp), u.living_id))[:1]
         if self._has(unit, {CONFUSED}):  # (dedução) confuso: qualquer um vivo, até aliado
             others = [u for u in self.units if u.alive and u is not unit]
@@ -1012,6 +1022,9 @@ class Battle:
         old = next((b for b in self.buffs if b.target == target.living_id and b.row is row and b.active), None)
         if old is not None:
             old.turn, old.see = turns, 0
+            # Blessed Light's instant rage grant must fire again on a recast.
+            if buffer_id == 31301:
+                self._effect(old, target, AT_ONCE)
             return old
         self._buff_seq += 1
         buff = Buff(self._buff_seq, row, source.living_id, target.living_id, turns)
@@ -1028,6 +1041,8 @@ class Battle:
             delta = buff.value + unit.max_hp * buff.percent // 100
             if delta < 0:
                 delta = -min(-delta, self._floor_hp(unit, -delta))
+            if delta > 0:
+                delta = min(delta, unit.max_hp - unit.hp)
             unit.hp = max(0, min(unit.max_hp, unit.hp + delta))
             buff.damage.append(pb.DamageMsg(livingId=unit.living_id, damageType=DAMAGE_HP, damageValue=-delta,
                                             leftValue=unit.hp, parry=False))  # fmt: skip
@@ -1069,7 +1084,15 @@ class Battle:
         p1, p2 = int(row.get("Parameter1") or 100), int(row.get("Parameter2") or 0)
         spread = self.rng.uniform(1 - f["spread"], 1 + f["spread"])
         if self._heals(row):
+            if row.get("CountWay") == HEALING_MAGIC:
+                # Healing coefficients are signed; use full MATK, not attack minus
+                # the recipient's defence. No damage floor, crit or block.
+                heal = -(self._stat(unit, "MagicAttack") * p1 / 100 + p2)
+                percent, flat = self._mods(unit, {HEALING_BOOST})
+                return -max(0, int((heal * (100 + percent) / 100 + flat) * spread / hits)), False, False
             return int(p2 * spread), False, False
+        if row.get("CountWay") == HEALING_MAGIC and row.get("SonType") == "313":
+            return 0, False, False  # Suntoria applies a buff, not direct damage
         magic = row.get("CountWay") == MAGIC
         attack = self._stat(unit, "MagicAttack" if magic else "PhyAttack")
         ignore = self._mods(unit, {IGNORE_MDEF if magic else IGNORE_PDEF})[1]
@@ -1267,6 +1290,17 @@ class Battle:
             return
         for target in [unit] if row.get("AcceptObject") == SELF else [t for t in targets if t.alive]:
             for buffer_id in ids:
+                if row.get("SonType") == "313":
+                    # Suntoria normal/QTE and different levels are alternate
+                    # versions of one regeneration buff, not additive stacks.
+                    for buff in self.buffs:
+                        if (
+                            buff.target == target.living_id
+                            and buff.active
+                            and int(buff.row["Id"]) in {30701, 30702, 30711, 30712, 30721, 30722}
+                            and int(buff.row["Id"]) != buffer_id
+                        ):
+                            buff.turn, buff.see = 0, 2
                 self._apply(unit, target, buffer_id)
 
 
