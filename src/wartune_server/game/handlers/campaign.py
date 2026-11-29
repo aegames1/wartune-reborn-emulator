@@ -124,6 +124,9 @@ def _talk_cfg(s: GameSession) -> Mapping[str, Any]:
 
 
 def _say(s: GameSession, node: Mapping[str, Any], kind: str, rnd: Any = None) -> bool:
+    # The quarry guide and Roaming Summoner share model 2122, not dialogue.
+    if node["sonType"] == 2122 and (s.campaign is None or not s.campaign.quarry):
+        return False
     pool = _talk_cfg(s).get("lines", {}).get(str(node["sonType"]), {}).get(kind)
     if not pool:
         return False
@@ -759,6 +762,9 @@ def _start_battle(
     companions = room.companions if room is not None and room.state == PLAYING and c.run is not None else {}
     if team or companions:
         spec = _with_team(s, spec, team, companions=companions)
+    if spec.get("barno"):
+        spec = _barno_mirror(s, spec)
+    if team or companions:
         for m in team:  # (visto) 232017 #7911-#7913: o 128 em combate com o userId de quem atacou e o 157 para todos
             assert m.campaign is not None
             m.campaign.fighting = camp
@@ -1518,6 +1524,9 @@ async def _dungeon_arrive(s: GameSession, camp: int, node: dict[str, Any]) -> No
         from . import tower  # tower importa este módulo nas funções
 
         await tower.open_chest(s, camp, box)
+    elif node["masterType"] == MONSTER and node["sonType"] == 2177:
+        if (spec := _barno_spec(c, camp)) is not None:
+            _start_battle(s, camp, spec=spec)
     elif c.battle(camp) is not None and node["masterType"] in (MONSTER, BOSS):
         _start_battle(s, camp)  # o chefe 102109/114206 é masterType 41, não 42
     elif (chest := _chest(c, camp)) is not None:
@@ -1630,6 +1639,86 @@ def _confirm(c: CampaignMap, camp: int) -> dict[str, Any] | None:
     return None
 
 
+def _barno_spec(c: CampaignMap, camp: int) -> dict[str, Any] | None:
+    """Soul of Barno is a mirror match, not a fixed NPC formation.
+
+    Claristun's capture has a battle header but no units. The Graveyard has
+    no header; use an ordinary encounter's header from that same map.
+    Historical guide: https://gamelytic.com/wartune-solo-and-multiplayer-dungeon-guide/
+    """
+    node = c.node(camp)
+    if node is None or node["masterType"] != MONSTER or node["sonType"] != 2177:
+        return None
+    base = c.battle(camp)
+    if base is None:
+        base = next(
+            (b for n in c.nodes.values() if n["masterType"] == MONSTER
+             and n["sonType"] != 2177 and (b := c.battle(n["campDataId"])) is not None),
+            None,
+        )
+    if base is None:
+        return None
+    # Both captured versions are party dungeons without player troop slots.
+    return {
+        "battleType": base["battleType"], "mapTempId": c.map_id, "map": c.map_id,
+        "battleScene": base["battleScene"], "attackModel": base["attackModel"],
+        "player": dict(base["player"]), "heroes": [], "soldiers": [],
+        "gpBonus": base.get("gpBonus", 0), "strategyBonus": 0, "barno": True,
+    }
+
+
+def _barno_mirror(s: GameSession, spec: dict[str, Any]) -> dict[str, Any]:
+    from .. import arena as A
+
+    assert s.snapshot is not None
+    lead = A.copy_hero(s.snapshot, s.ctx.templates, s.ctx.clock.now())
+    allies = list(spec["heroes"])
+    sources = [lead | {"pos": spec["player"]["pos"]}, *allies]
+    start = max([spec["player"]["livingId"], *(h["livingId"] for h in allies)]) + 1
+    enemies = [
+        h | {"livingId": start + i, "heroId": start + i, "userId": 0,
+             "side": 2, "type": 2, "mateId": 0, "livingId2": 0}
+        for i, h in enumerate(sources)
+    ]
+    return spec | {"heroes": allies + enemies}
+
+
+async def _summon_barno(s: GameSession, camp: int, confirm: Mapping[str, Any]) -> None:
+    c, snap = _map(s), s.snapshot
+    assert snap is not None
+    node = c.node(camp)
+    assert node is not None
+    raw = str(node.get("param4", ""))
+    if not raw.isdigit():
+        return
+    target = int(raw)
+    boss = c.node(target)
+    key, count = int(confirm.get("itemTempId", 0)), int(confirm.get("itemCount", 0))
+    if (boss is None or boss["state"] not in (DONE, HIDDEN) or _barno_spec(c, target) is None
+            or key != 208005 or count <= 0 or bag.count_of(snap, key) < count):
+        return
+
+    # Reserve both nodes before the save: a repeated confirmation (including
+    # one from a real party member on this map) must not charge a second time.
+    sessions = [s, *mates(s)]
+    for member in sessions:
+        m = _map(member)
+        if m.node(camp) is not None and m.node(target) is not None:
+            m.nodes[camp]["state"] = DONE
+            m.nodes[target]["state"] = NORMAL
+            m.talked.add(camp)
+    changed, gone = bag.take(snap, key, count)
+    await s.ctx.characters.save(*changed, delete=gone)
+    _send(s, S_ITEMS, bag.moved(changed, s.player_id, empty=gone))
+    for member in sessions:
+        if member.campaign is None or member.campaign.map_id != c.map_id:
+            continue
+        if member.campaign.node(camp) is None or member.campaign.node(target) is None:
+            continue
+        _node_update(member, camp, DONE)
+        _node_update(member, target, NORMAL, fresh=True)
+
+
 def _roll(c: CampaignMap, camp: int, own: Mapping[str, Any]) -> tuple[int, list[tuple[int, int]]]:
     """Desfecho de uma caixa: o ``param5`` do nó sorteado pelo peso (``cm.outcomes``); sem ele, uma das listas de
     ``pick`` por igual ou ``drops``; sem prêmio, a luta."""
@@ -1690,6 +1779,9 @@ async def campaign_confirm(s: GameSession, msg: pb.CampaignReqMsg) -> None:
     if node is None or node["state"] != NORMAL or _confirm(c, camp) is None:
         return
     own = c.part("confirms", camp) or {}
+    if node["sonType"] == 2122:
+        await _summon_barno(s, camp, own.get("confirm", {}))
+        return
     key = int(own.get("confirm", {}).get("itemTempId") or 0)
     if key and rules.goods_count(snap, key) < int(own["confirm"].get("itemCount") or 1):
         s.log.info("5033 sem a chave", nó=camp, item=key)
@@ -1784,6 +1876,8 @@ def _map_finished(c: CampaignMap, camp: int) -> bool:
     """
     node = c.node(camp)
     assert node is not None
+    if node["sonType"] == 2177:
+        return False
     if node["masterType"] == BOSS:
         return True
     # A dungeon with a boss must not finish when an ordinary
@@ -1984,6 +2078,11 @@ def _dungeon_loot(s: GameSession, battle: Battle, camp: int, won: bool) -> _Loot
         for t, n, chance in c.part("drops", at) or []
         if random.random() < float(chance) and rules.quest_goods_wanted(snap, templates, int(t), cid)
     ]
+    # The original mirror match awarded a crystaloid per party member.
+    # Use the dungeon tiers from the period guides; prefer captured loot if available.
+    if battle.spec.get("barno") and not c.part("drops", camp):
+        if tid := {9001: 2129001, 9002: 2129002}.get(cid):
+            drops.append((tid, 1))
     if run is not None and not run.rewarded:
         drops = []  # sem a entrada do dia: sem drop (cliente, ``incomePrompt``); as missões contam
     got = [d for d in drops if _material(templates, d[0])]
