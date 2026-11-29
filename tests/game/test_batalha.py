@@ -259,3 +259,29 @@ def test_transforma_com_3000_gasta_150_e_desfaz_no_zero() -> None:
     b._act(hero, bt.UNMORPH)
     assert not b.morphed and hero.skills == [30711, 30811]
     assert not any(x.row["Id"] == "731201" and x.active for x in b.buffs)
+
+
+@needs_templates
+@pytest.mark.parametrize("split", [False, True])
+def test_multishot_two_critical_attacks(monkeypatch: pytest.MonkeyPatch, split: bool) -> None:
+    b, sent = _battle()
+    hero, first, second = (_unit(b, i) for i in (3, 4, 5))
+    hero.sp = 50
+    hero.stats["PhyAttack"] = 100
+    hero.stats["ForceHit"] = 0
+    for target in (first, second):
+        target.stats["PhyDefence"] = 0
+        target.stats["Parry"] = 0
+    b.formula = dict(b.formula, spread=0)
+    choices = iter((first, second if split else first))
+    monkeypatch.setattr(b.rng, "choice", lambda _: next(choices))
+    b._act(hero, 20811)
+    msg = next(m for c, m in reversed(sent) if c == bt.S_ATTACK)
+    assert isinstance(msg, pb.AttackOrderMsg)
+    assert msg.spAdded == -10
+    # (100 * 0.5 * 0.45 + 25) * 1.5 = 71 per shot.
+    assert sum(d.damageValue for d in msg.damages) == 142
+    assert all(d.extraData & 1 for d in msg.damages)
+    assert len(msg.damages) == (2 if split else 1)
+    assert first.hp == 750 - (71 if split else 142)
+    assert second.hp == 400 - (71 if split else 0)
