@@ -23,9 +23,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from ...domain.models import Consortia, Mail, MailType, WorldBossFight
+from ...domain.models import Consortia, EventState, Mail, MailType, WorldBossFight
 from ...protocol.messages import wartune_pb2 as pb
-from .. import boss_fight, space
+from .. import boss_fight, space, titles
 from .. import guild as gd
 from .. import mail as mailbox
 from ..battle import Battle, SharedHp
@@ -74,6 +74,7 @@ class Run:
     skills: dict[int, datetime] = field(default_factory=dict)  # habilidade -> quando foi usada
     got_buff: dict[int, int] = field(default_factory=dict)  # personagem -> grau do buff comprado
     over: bool = False
+    contributors: set[int] = field(default_factory=set)  # positive damage this wave only
 
 
 def cfg(ctx: GameContext) -> dict[str, Any]:
@@ -110,11 +111,54 @@ def _wave_hp(ctx: GameContext, wave: int) -> int:
 def _spawn(ctx: GameContext, run: Run, now: datetime) -> None:
     """Onda nova: a vida da anterior (se sobrou) some; ``total_hp`` acumula para o dano seguir somando como pontos."""
     run.wave += 1
+    run.contributors.clear()
     run.wave_hp = _wave_hp(ctx, run.wave)
     dealt = sum(w.wound for w in run.pool.wounds.values())
     run.pool.fight.total_hp = dealt + run.wave_hp
     run.pool.fight.killer_id = 0
     run.wave_at = now
+
+
+def _wave_hit(run: Run, wave: int, cid: int, nick: str, job: int, value: int, now: datetime) -> int:
+    """Old battle callbacks cannot damage a subsequent wave."""
+    if run.over or run.wave != wave:
+        return 0
+    taken = run.pool.hit(cid, nick, job, value, now)
+    if taken > 0:
+        run.contributors.add(cid)
+    return taken
+
+
+async def _advance_defeated_wave(ctx: GameContext, run: Run, now: datetime) -> bool:
+    """Credit one defeat to everyone who actually dealt damage to this wave."""
+    async with run.pool.lock:
+        if run.over or not run.wave or run.pool.hp > 0:
+            return False
+        contributors = sorted(run.contributors)
+        run.killed += 1
+        # Advance before awaiting persistence: late attacks cannot hit the new wave.
+        _spawn(ctx, run, now)
+        rows: list[EventState] = []
+        online: list[GameSession] = []
+        for cid in contributors:
+            session = ctx.online.get(cid)
+            if session is not None and session.snapshot is not None:
+                rows.append(titles.count(session.snapshot, titles.ALTAR, now))
+                online.append(session)
+            else:
+                states = await ctx.characters.read(lambda uow: uow.events.by_character(cid))
+                key = titles.KEYS[titles.ALTAR]
+                st = next((row for row in states if row.key == key), None) or EventState(cid, key, now)
+                st.value += 1
+                st.updated_at = now
+                rows.append(st)
+        if rows:
+            await ctx.characters.save(*rows)
+        from .events import push_title_progress
+
+        for session in online:
+            push_title_progress(session)
+        return True
 
 
 def here(ctx: GameContext, guild_id: int) -> list[GameSession]:
@@ -225,6 +269,8 @@ async def clock(s: GameSession) -> None:
     if run.wave == 0 and now >= run.opened + PREP:
         _spawn(ctx, run, now)
         changed = True
+    if await _advance_defeated_wave(ctx, run, now):
+        changed = True
     frozen = run.frozen_until is not None and now < run.frozen_until
     if run.wave and run.wave_at is not None and not frozen and now - run.wave_at >= WAVE_EVERY:
         if run.pool.hp > 0:
@@ -314,21 +360,26 @@ async def attack(s: GameSession, node: dict[str, Any]) -> None:
         return
     ch = snap.character
     cid, nick, job = s.player_id, ch.nickname or "", ch.job
-    link = SharedHp(wb.BOSS_LIVING, lambda: pool.hp, lambda v: pool.hit(cid, nick, job, v, ctx.clock.now()))
+    wave = run.wave
+    link = SharedHp(
+        wb.BOSS_LIVING,
+        lambda: pool.hp if run.wave == wave and not run.over else 0,
+        lambda v: _wave_hit(run, wave, cid, nick, job, v, ctx.clock.now()),
+    )
     spec = wb.battle_spec(s, pool)
     spec["heroes"][0]["maxHp"] = run.wave_hp  # a vida cheia é a da onda (``total_hp`` acumula as ondas)
     c.fighting = wb.BOSS_NODE
     s.send(wb.S_MAP_SYNC, map_sync(s, ARMY_FIGHTING))
 
     async def finished(battle: Battle, won: bool) -> None:
-        await _over(s, battle, won, run, link)
+        await _over(s, battle, won, run, link, wave)
 
     s.battle = Battle(spec, player_hero(s, spec), ctx.templates, ctx.clock, s.send, finished, shared=link,
                       settings=ctx.world.settings)  # fmt: skip
     s.battle.start()
 
 
-async def _over(s: GameSession, battle: Battle, won: bool, run: Run, link: SharedHp) -> None:
+async def _over(s: GameSession, battle: Battle, won: bool, run: Run, link: SharedHp, wave: int) -> None:
     """Fim da luta: ouro e Daru pelo dano (``battle_reward``, como no chefe), 3, 4103, 150 e 140; onda vencida chama a
     seguinte; perdeu: morto por ``revive_seconds`` (4175)."""
     snap, ctx = s.snapshot, s.ctx
@@ -347,11 +398,9 @@ async def _over(s: GameSession, battle: Battle, won: bool, run: Run, link: Share
     s.send(wb.S_REPORT, rep)
     s.send(wb.S_FULL_ARMY, b.complete(army(s, snap)[0]))
     s.send(wb.S_MAP_SYNC, map_sync(s, ARMY_IDLE))
-    if run.wave and run.pool.hp <= 0 and not run.over:
-        run.killed += 1
-        _spawn(ctx, run, ctx.clock.now())
+    if await _advance_defeated_wave(ctx, run, ctx.clock.now()):
         _node_push(ctx, run)
-    elif not won:
+    elif not won and wave == run.wave and not run.over:
         secs = run.pool.boss.revive_seconds
         run.pool.dead[s.player_id] = ctx.clock.now() + timedelta(seconds=secs)
         run.pool.timers[s.player_id] = asyncio.get_running_loop().call_later(secs, _revive, s, run)
