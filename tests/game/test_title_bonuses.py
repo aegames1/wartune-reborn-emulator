@@ -2,13 +2,14 @@
 from datetime import UTC, datetime, timedelta
 from xml.etree import ElementTree as ET
 
-from wartune_server.domain.models import Account, Character, EventState, GameServer, Item, PlayerSnapshot
-from wartune_server.game import titles
+from wartune_server.domain.models import Account, Character, EventState, GameServer, Hero, Item, PlayerSnapshot, PlayerSystems
+from wartune_server.game import rules, titles
 from wartune_server.templates.repository import GameTemplates
 from wartune_server.templates.title_bonuses import HISTORICAL, PROPERTY_BASE, restore_xml
 
 NOW = datetime(2026, 11, 29, tzinfo=UTC)
 XML = b"""<root>
+<GameHeroTemp><Hero TemplateId="3" TemplateName="Mage" Job="3" Sexs="0" Power="1" Agility="1" Intellect="1" Captain="1" Physique="1" Live="100" ForceHit="0" Parry="0" SkillScript=""/></GameHeroTemp>
 <AppellInfos>
   <AppellInfo TemplateId="1" Job="0" CondtionType="15" Para="1" Skills="" Buffs=""/>
   <AppellInfo TemplateId="8" Job="0" CondtionType="7" Para="2000" Skills="" Buffs=""/>
@@ -22,7 +23,7 @@ XML = b"""<root>
 </root>"""
 
 
-def test_overlay_matches_client_and_is_idempotent():
+def test_overlay_matches_client_and_is_idempotent() -> None:
     raw = GameTemplates.parse(XML)
     tpl = raw.with_historical_titles()
     assert len(HISTORICAL) == 59
@@ -40,7 +41,7 @@ def test_overlay_matches_client_and_is_idempotent():
     assert client.rows("SkillPropertyTempInfos") == tpl.rows("SkillPropertyTempInfos")
 
 
-def test_stacks_with_rank_and_two_titles_sharing_a_skill():
+def test_stacks_with_rank_and_two_titles_sharing_a_skill() -> None:
     tpl = GameTemplates.parse(XML).with_historical_titles()
     c = Character(1, 1, NOW, grades=29, job=3, geste=4000)
     server = GameServer(1, "test", "test", "localhost", 8080, 5000, NOW)
@@ -56,7 +57,7 @@ def test_stacks_with_rank_and_two_titles_sharing_a_skill():
     ).appells if x.isGet}
     assert earned == {1, 8, 9, 1013, 1014}
 
-    def totals():
+    def totals() -> tuple[int, ...]:
         rows = titles.stat_bonuses(snap, tpl, NOW)
         return tuple(sum(int(row.get(k, 0)) for row in rows) for k in ("Attack", "MagicAttack", "Live"))
 
@@ -68,3 +69,25 @@ def test_stacks_with_rank_and_two_titles_sharing_a_skill():
     assert totals() == (320, 320, 1240)
     snap.events[0].text = '{"15": 2}'
     assert totals() == (100, 100, 1240)
+
+
+def test_leader_stats_includes_titles_in_combat_and_battle_rating() -> None:
+    raw = GameTemplates.parse(XML)
+    restored = raw.with_historical_titles()
+    c = Character(1, 1, NOW, grades=30, job=3, geste=4000)
+    snap = PlayerSnapshot(
+        Account("test", "hash", NOW),
+        GameServer(1, "test", "test", "localhost", 8080, 5000, NOW),
+        c,
+        heroes=[Hero(1, 3, "Mage", grades=30)],
+        systems=PlayerSystems(1),
+        events=[EventState(1, titles.RANK_CACHE, NOW, text='{"15": 1}')],
+    )
+    before = rules.leader_stats(snap, raw, NOW)
+    after = rules.leader_stats(snap, restored, NOW)
+    assert after.total["PhyAttack"] - before.total["PhyAttack"] == 220
+    assert after.total["MagicAttack"] - before.total["MagicAttack"] == 220
+    assert after.live - before.live == 240
+    assert after.fighting_capacity > before.fighting_capacity
+    c.grades = 29
+    assert rules.leader_stats(snap, restored, NOW) == before

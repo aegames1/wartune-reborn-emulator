@@ -27,7 +27,9 @@ HONOR, GUILD_OFFER, OWN_ITEM = "7", "10", "22"  # AppellInfos.CondtionType
 # contadores (Descript do template: "Accumulated 1000 Arena wins", "Cleared Lvl. 100 of the Forgotten Catacombs"...):
 # o progresso é o número e o título sai com ``progress >= Para``
 ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS = "2", "3", "4", "6", "8", "9"
-COUNTED = (HONOR, GUILD_OFFER, ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS, "5", "12")
+COUNTED = (
+    HONOR, GUILD_OFFER, ARENA_WINS, FIELD_KILLS, GUILD_WAR_FIRST, ASTRAL_10, CATACOMBS, NECROPOLIS, "5", "12",
+)
 # posições de ranking ("#1 in Battle Rating Rankings", "Top 10 in Arena Rankings", "#2 in Fishing Points Ranking"): o
 # progresso é a posição (0 = fora) e o título sai com ``0 < posição <= Para``; 26/40/41 pedem a posição exata (1, 2, 3)
 POWER, POWER_ARCHER, POWER_KNIGHT, POWER_MAGE, ARENA_RANK, CROSS = "15", "16", "17", "18", "14", "21"
@@ -125,7 +127,10 @@ RANK_CACHE = "title:rank_positions"
 def rank_positions(snap: PlayerSnapshot) -> dict[str, int]:
     """Last authoritative ranking refresh, also available in offline snapshots."""
     st = ev.peek(snap, RANK_CACHE)
-    return json.loads(st.text) if st is not None and st.text else {}
+    if st is None or not st.text:
+        return {}
+    positions: dict[str, int] = json.loads(st.text)
+    return positions
 
 
 def owned_templates(snap: PlayerSnapshot, now: datetime) -> set[int]:

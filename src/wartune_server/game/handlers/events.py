@@ -4,6 +4,7 @@ guia de 7 dias (8749) e atividade diária "leed" (8234/8235/8322/8518). Regras e
 
 from __future__ import annotations
 
+import json
 import calendar
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -308,8 +309,6 @@ async def title_ranks(s: GameSession) -> None:
     if snap.character.grades >= titles.TITLE_LEVEL:
         st = ev.state(snap, titles.RANK_CACHE, now)
         if st.id is None or titles.rank_positions(snap) != pos:
-            import json
-
             st.text, st.updated_at = json.dumps(pos), now
             await s.ctx.characters.save(st)
 
