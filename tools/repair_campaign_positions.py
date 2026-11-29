@@ -23,6 +23,7 @@ def main():
     p.add_argument("--maps", required=True, type=Path)
     p.add_argument("--db", type=Path, default=Path("data/wartune.db"))
     p.add_argument("--apply", action="store_true")
+    p.add_argument("--export", type=Path, help="Write a deterministic coordinate patch for migration 0154")
     args = p.parse_args()
     gen.MIRROR = args.maps
     if not args.db.is_file():
@@ -38,6 +39,7 @@ def main():
             row = json.loads(raw)
             map_files[int(row["Id"])] = int(row.get("MapFileId") or row["Id"])
         changes = []
+        patches = []
         failures = []
         checked = changed_maps = 0
         for cid, raw in conn.execute("SELECT campaign_id, data FROM campaign_contents"):
@@ -56,9 +58,18 @@ def main():
                 old = before["maps"][str(mid)]
                 if entry != old:
                     changed_maps += 1
+                    patch = {"campaign": cid, "map": mid, "nodes": []}
+                    if old["start"] != entry["start"]:
+                        patch["start"] = {"before": old["start"], "after": entry["start"]}
+                    patches.append(patch)
                     print(f"Campaign {cid}, map {mid}: start {old['start']} -> {entry['start']}")
                     for a, b in zip(old["nodes"], entry["nodes"]):
                         if a != b:
+                            fields = ("posX", "posY", "curX", "curY", "fixX", "fixY", "resetX", "resetY")
+                            keys = [k for k in fields if a.get(k) != b.get(k)]
+                            patch["nodes"].append({"id": b["campDataId"],
+                                "before": {k: a.get(k) for k in keys},
+                                "after": {k: b.get(k) for k in keys}})
                             print(f"  {b['campDataId']} {b.get('nodeName', '')}: "
                                   f"({a['posX']}, {a['posY']}) -> ({b['posX']}, {b['posY']})")
             if data != before:
@@ -68,6 +79,10 @@ def main():
             print(f"ERROR: {failure}")
         if failures:
             raise SystemExit("Audit incomplete; no changes written.")
+        if args.export:
+            args.export.write_text(json.dumps(sorted(patches, key=lambda x: (x["campaign"], x["map"])),
+                                             indent=2) + "\n", encoding="utf-8")
+            print(f"Exported {len(patches)} map patches to {args.export}")
         if args.apply and changes:
             # Separate reader avoids backing up from a connection with an active write transaction.
             backup = args.db.with_name(args.db.name + ".before-position-repair")
