@@ -48,6 +48,9 @@ DEFAULTS: dict[str, Any] = {
     "ring_eliminate_targets": [20, 30],
     "ring_eliminate_per_round": 18,
     "ring_fetch_items": [[2, 2013503]],
+    # 0157: Mystery Shop (taxas históricas, não confirmadas nesta versão)
+    "mystery_balens_per_point": 20,
+    "mystery_refresh_points": 10,
 }
 
 

@@ -429,6 +429,7 @@ mystery_shops = Table(
     Column("bought", Text, nullable=False, default="", server_default=""),
     Column("day", String(10), nullable=False, default="", server_default=""),
     _int("buy_count"),
+    _int("score"),
 )
 
 

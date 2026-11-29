@@ -425,6 +425,7 @@ class MysteryShop:
     day: str = ""
     buy_count: int = 0
     id: int | None = None
+    score: int = 0  # saldo de pontos da loja misteriosa
 
 
 @dataclass(eq=False)

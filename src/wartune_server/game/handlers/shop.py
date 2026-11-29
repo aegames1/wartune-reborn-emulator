@@ -31,7 +31,7 @@ from ...domain.repositories import UnitOfWork
 from ...protocol.messages import wartune_pb2 as pb
 from ...services import cash
 from ...templates.repository import Row
-from .. import bag, rules
+from .. import bag, rules, taxas
 from .. import events as ev
 from ..builders import login as b
 from ..castle import castle_yield
@@ -67,8 +67,7 @@ MAX_COUNT = 999
 
 def price(row: Row) -> tuple[str, int] | None:
     """(coluna, preço unitário) como ``ShopGoodsInfo.setPrice``; None = moeda que não existe aqui."""
-    # pontuações de outros sistemas (Score); 7 = troca por pontos da misteriosa (MysteryShopFrame página 2): a linha
-    # pode ter GiftToken, mas o Score também é cobrado, e quanto se ganha de ponto por compra não tem fonte.
+    # 7 = troca por pontos da misteriosa: o Score é cobrado além de Point/GiftToken em mystery_exchange.
     # 8 (selos, payType 1001-1006) e 15 (1007): Score unidades do item NeedItem (essência, Sylph Crystalloid).
     # 13 (CrossGuildScore): nenhuma linha nos templates. 20 (payType 16, MatelordsShopFrame): Score em Venus
     # Crystal (``eternalCrystal``, ``rewards.ETERNAL_KEY``)
@@ -78,7 +77,14 @@ def price(row: Row) -> tuple[str, int] | None:
         return "MineScore", int(row["MineScore"])
     if row.get("ShopType") == "20" and int(row.get("Score") or 0) > 0:
         return "Eternal", int(row["Score"])
-    if row.get("ShopType") in ("7", "8", "15", "13", "20"):
+    if row.get("ShopType") == "7":
+        if int(row.get("Score") or 0) <= 0:
+            return None
+        return next(
+            ((k, int(row[k])) for k in ("Point", "GiftToken") if int(row.get(k) or 0) > 0),
+            ("MysteryScore", 0),
+        )
+    if row.get("ShopType") in ("8", "15", "13", "20"):
         return None
     return next(((k, int(row[k])) for k in PRICE_COLUMNS if int(row.get(k) or 0) > 0), None)
 
@@ -300,6 +306,8 @@ async def buy(s: GameSession, info: pb.BuyInfo, pay_type: int) -> int:
     row = templates.get("ShopTempInfos", info.goodId, key="Id")
     if row is not None and row.get("ShopType") == MYSTERY:  # só pelo 8482
         row = None
+    if row is not None and row.get("ShopType") == "7":
+        return await mystery_exchange(s, row, info, pay_type, receiver, now)
     if (code := check(s, row, info.count, space=False)) != OK:
         return code
     assert row is not None
@@ -626,6 +634,67 @@ def _mystery_list(s: GameSession, shop: MysteryShop) -> pb.ShopFreshRspMsg:
     return out
 
 
+def _mystery_score(s: GameSession, shop: MysteryShop, result: int = OK) -> None:
+    # 4384 não tem score; MysteryShopManager.__refreshGoodsHandler lê o saldo do 4383.
+    send(s, S_MYSTERY_BUY, pb.ShopItemBuyRspMsg(result=result, buyCount=shop.buy_count, score=shop.score))
+
+
+def _mystery_earned(s: GameSession, ledger: CashLedger | None) -> int:
+    if ledger is None:
+        return 0
+    rate = max(1, int(taxas.get(s.ctx.world.settings, "mystery_balens_per_point")))
+    return max(0, -ledger.delta_point) // rate
+
+
+async def mystery_exchange(
+    s: GameSession, row: Row, info: pb.BuyInfo, pay_type: int, receiver: int, now: datetime
+) -> int:
+    """ShopType 7 (5154): cobra pontos e Balens juntos, com a cota diária da misteriosa."""
+    snap = s.snapshot
+    assert snap is not None
+    if snap.character.grades < MYSTERY_GRADE:
+        return LEVEL
+    if receiver != s.player_id:
+        return FAIL
+    if (code := check(s, row, info.count, space=False)) != OK:
+        return code
+    shop = _mystery(s)
+    if shop.buy_count + info.count > _mystery_max(s):
+        return LIMIT
+    score_cost = int(row["Score"]) * info.count
+    if shop.score < score_cost:
+        return NO_MONEY
+    p = price(row)
+    assert p is not None
+    column, unit = p
+    total = unit * info.count
+    paid = (
+        Charge()
+        if column == "MysteryScore"
+        else charge(snap, column, total, pay_type, f"mystery:exchange:{info.goodId}", now)
+    )
+    if paid is None:
+        return NO_MONEY
+    tid = int(row["ItemId"])
+    got, letters = place(s, snap, receiver, [(tid, info.count)], now, valid_minutes(row), binds(column))
+    shop.score -= score_cost
+    shop.buy_count += info.count
+    rec = count_buy(snap, info.goodId, info.count, now)
+    extra = [paid.ledger] if paid.ledger is not None else []
+    record = purchase(
+        snap, "mystery_exchange", info.goodId, tid, info.count, column,
+        score_cost if column == "MysteryScore" else total, now,
+    )
+    await save_with_mail(s, letters, snap.character, shop, *got, rec, *extra, record)
+    send_charge(s, paid)
+    if got:
+        send(s, S_ITEMS, bag.moved(got, s.player_id))
+    _gained(s)
+    alert(s, bought_text(bag.name(s.ctx.templates, tid), info.count))
+    _mystery_score(s, shop)
+    return OK
+
+
 @router.on(8483)
 async def mystery_fresh(s: GameSession, msg: pb.ShopFreshReqMsg) -> None:
     """Lista da loja misteriosa (4384); ``isButton`` = atualizar pagando ``ShopFresh_NeedDiamond``."""
@@ -643,13 +712,17 @@ async def mystery_fresh(s: GameSession, msg: pb.ShopFreshReqMsg) -> None:
         )
         if ledger is None:
             s.log.info("8483 recusado: sem diamante")
+            _mystery_score(s, shop, NO_MONEY)
             send(s, S_MYSTERY_LIST, _mystery_list(s, shop))
             return
         shop.goods, shop.bought, shop.fresh_at = ",".join(map(str, _roll(s, snap))), "", now
+        if ledger.delta_point < 0 or ledger.delta_gift_token < 0:
+            shop.score += max(0, int(taxas.get(s.ctx.world.settings, "mystery_refresh_points")))
         extra = [snap.character, ledger]
     await s.ctx.characters.save(shop, *extra)
     if msg.isButton:
         _player(s)
+    _mystery_score(s, shop)
     send(s, S_MYSTERY_LIST, _mystery_list(s, shop))
     # (visto) oficial_20261025-232017-1 #3056-#3061, todos os 8483: 4384 e o 4470 vazio (MysteryShopManager
     # .luckyPlayerList). TODO(inventado): quem entra na lista de sortudos não aparece em nenhuma captura
@@ -676,7 +749,7 @@ async def mystery_buy(s: GameSession, msg: pb.ShopItemBuyMsg) -> None:
         result = NO_MONEY
     if result != OK or paid is None:
         s.log.info("8482 recusado", pedido=str(msg), resultado=result)
-        send(s, S_MYSTERY_BUY, pb.ShopItemBuyRspMsg(result=result, buyCount=shop.buy_count, score=0))
+        _mystery_score(s, shop, result)
         return
     assert row is not None
     cost = price(row)
@@ -685,6 +758,7 @@ async def mystery_buy(s: GameSession, msg: pb.ShopItemBuyMsg) -> None:
     got, letters = place(s, snap, s.player_id, [(tid, 1)], now, binds=binds(cost[0]))
     shop.bought = ",".join(map(str, [*bought, msg.index]))
     shop.buy_count += 1
+    shop.score += _mystery_earned(s, paid.ledger)
     extra = [paid.ledger] if paid.ledger else []
     record = purchase(snap, "mystery", msg.itemId, tid, 1, cost[0], cost[1], now)
     await save_with_mail(s, letters, snap.character, shop, *paid.changed, *got, *extra, record, delete=tuple(paid.gone))
@@ -694,7 +768,7 @@ async def mystery_buy(s: GameSession, msg: pb.ShopItemBuyMsg) -> None:
         send(s, S_ITEMS, bag.moved(got, s.player_id))
     _gained(s)
     alert(s, bought_text(bag.name(templates, tid), 1))
-    send(s, S_MYSTERY_BUY, pb.ShopItemBuyRspMsg(result=OK, buyCount=shop.buy_count, score=0))
+    _mystery_score(s, shop)
     send(s, S_MYSTERY_LIST, _mystery_list(s, shop))
 
 

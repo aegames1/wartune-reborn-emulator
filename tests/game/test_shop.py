@@ -187,7 +187,7 @@ async def test_mystery_points_exchange_is_not_sold_for_bound_balens(tmp_path: Pa
     """ShopType 7 (troca por pontos da misteriosa): a linha 681 tem GiftToken, mas cobra o Score também."""
     async with logged_in(tmp_path, novice=19000) as g:
         c = me(g).character
-        c.gift_token = 7000
+        c.grades, c.gift_token = 26, 7000
         g.client.send(5154, buy(681, 1))
         assert pb.ShopMsg.FromString((await g.until(90))[-1].body).buyInfo.result != 1
         assert c.gift_token == 7000 and ledger(tmp_path) == []
@@ -257,3 +257,75 @@ async def test_timed_sales_are_sent_in_parts_and_sold_with_a_daily_limit(tmp_pat
         offer["maxCount"] = 4  # já vendidas 4: o teto do servidor (canTotalCount) recusa a quinta
         g.client.send(5154, msg)
         assert pb.ShopMsg.FromString((await g.until(90))[-1].body).buyInfo.result == 6
+
+
+
+async def test_mystery_points_earn_and_survive_refresh(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = me(g)
+        c = snap.character
+        c.grades, c.point, c.gift_token = 30, 10**6, 10**6
+        await g.server.services.characters.save(c)
+        g.client.send(8483, pb.ShopFreshReqMsg(isButton=False))
+        got = await g.until(4384)
+        assert pb.ShopItemBuyRspMsg.FromString(next(p.body for p in got if p.code == 4383)).score == 0
+        listed = pb.ShopFreshRspMsg.FromString(got[-1].body)
+
+        before = c.point
+        g.client.send(8482, pb.ShopItemBuyMsg(itemId=listed.itemId[0], index=0, payType=1))
+        got = await g.until(4384)
+        score = (before - c.point) // 20
+        assert pb.ShopItemBuyRspMsg.FromString(got[-2].body).score == score
+        g.client.send(8482, pb.ShopItemBuyMsg(itemId=listed.itemId[0], index=0, payType=1))
+        assert pb.ShopItemBuyRspMsg.FromString((await g.until(4383))[-1].body).score == score
+
+        g.client.send(8483, pb.ShopFreshReqMsg(isButton=True, payType=1))
+        got = await g.until(4384)
+        assert pb.ShopItemBuyRspMsg.FromString(next(p.body for p in got if p.code == 4383)).score == score + 10
+        g.client.send(8483, pb.ShopFreshReqMsg(isButton=False))
+        got = await g.until(4384)
+        assert pb.ShopItemBuyRspMsg.FromString(next(p.body for p in got if p.code == 4383)).score == score + 10
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert saved.mystery[0].score == score + 10
+
+        # A bound-only purchase does not earn points; a free refresh does not either.
+        bound_good = next(
+            int(row["Id"]) for row in g.server.services.templates.find("ShopTempInfos", ShopType="5")
+            if int(row.get("GiftToken") or 0) > 0 and not int(row.get("Point") or 0)
+        )
+        snap.mystery[0].goods, snap.mystery[0].bought = str(bound_good), ""
+        g.client.send(8482, pb.ShopItemBuyMsg(itemId=bound_good, index=0, payType=0))
+        got = await g.until(4384)
+        assert pb.ShopItemBuyRspMsg.FromString(got[-2].body).score == score + 10
+
+
+async def test_mystery_exchange_charges_both_currencies_and_quota(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = me(g)
+        c = snap.character
+        c.grades, c.gift_token = 30, 7000
+        await g.server.services.characters.save(c)
+        g.client.send(8483, pb.ShopFreshReqMsg(isButton=False))
+        await g.until(4384)
+        shop = snap.mystery[0]
+        shop.score = 7000
+        await g.server.services.characters.save(shop)
+        g.client.send(5154, buy(681, 1))
+        got = await g.until(90)
+        assert pb.ShopMsg.FromString(got[-1].body).buyInfo.result == 1
+        rsp = pb.ShopItemBuyRspMsg.FromString(next(p.body for p in got if p.code == 4383))
+        assert (rsp.score, rsp.buyCount, c.gift_token) == (5, 1, 5)
+        assert ledger(tmp_path)[-1][1] == -6995
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert (saved.mystery[0].score, saved.mystery[0].buy_count) == (5, 1)
+        assert any(i.template_id == 2180007 for i in saved.items)
+        g.client.send(5154, buy(681, 1))
+        assert pb.ShopMsg.FromString((await g.until(90))[-1].body).buyInfo.result != 1
+        assert len(ledger(tmp_path)) == 1 and c.gift_token == 5
+
+        shop.score, shop.buy_count, c.gift_token = 7000, 20, 7000
+        await g.server.services.characters.save(shop, c)
+        g.client.send(5154, buy(681, 1))
+        assert pb.ShopMsg.FromString((await g.until(90))[-1].body).buyInfo.result == 6
+        assert (shop.score, c.gift_token) == (7000, 7000)
+        assert len(ledger(tmp_path)) == 1
