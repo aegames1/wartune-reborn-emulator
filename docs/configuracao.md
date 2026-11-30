@@ -159,3 +159,7 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value;
 ```
 
 Disable by deleting that row and restarting. No character records are created.
+
+### Rankings
+
+Set `WARTUNE_RANKING_XML_DIR` to the local directory served at the client's `TEMPLATE_PATH` (not a URL). `WARTUNE_RANKING_SECONDS=60` is suitable for a small local server. The emulator writes the main rankings, local cross-server mirrors, and both tower rankings alongside the existing event rankings. Daily/weekly EXP and charm gains are tracked from installation onwards, at 05:00 game time and Monday 05:00 respectively. No historical gains or Warlords winners are invented.

@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+from ..domain import rank_periods
 from ..domain.errors import ConflictError, NotFoundError, ValidationError
 from ..domain.models import (
     OUT_OF_SNAPSHOT,
@@ -292,7 +293,13 @@ class CharacterService:
         async with self._uow() as uow:
             for entity in delete:
                 await uow.delete(entity)
+            recorded: set[int] = set()
             for entity in entities:
+                if isinstance(entity, Character) and entity.id is not None and entity.id not in recorded:
+                    recorded.add(entity.id)
+                    before = await uow.characters.get(entity.id)
+                    if before is not None:
+                        await rank_periods.record(uow, before, entity, self._clock.now())
                 await uow.save(entity)
             for r in ranks:
                 await uow.arena.set_rank(r.character_id, r.rank)

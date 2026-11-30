@@ -170,6 +170,8 @@ class GameServerApp:
                         s.server_id,
                         self.services.clock,
                         s.ranking_seconds,
+                        self.services.templates,
+                        self.online,
                     ),
                     name="ranking-coliseu",
                 )

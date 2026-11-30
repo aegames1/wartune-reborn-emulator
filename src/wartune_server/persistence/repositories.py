@@ -157,6 +157,9 @@ class SqlCharacterRepository(_Repo):
         where = [*self._ranked(server_id), Character.total_gp > total_gp]
         return int(await self._s.scalar(select(func.count()).select_from(Character).where(*where)) or 0) + 1
 
+    async def ranked_characters(self, server_id: int) -> list[Character]:
+        return list(await self._s.scalars(select(Character).where(*self._ranked(server_id)).order_by(Character.id)))  # type: ignore[arg-type]
+
     async def strongest(self, server_id: int, limit: int) -> list[Character]:
         """Os ``limit`` de maior poder (``fighting_capacity`` gravado na saída) do servidor."""
         order: list[Any] = [Character.fighting_capacity.desc(), Character.id]  # type: ignore[attr-defined]

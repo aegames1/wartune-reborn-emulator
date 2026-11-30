@@ -14,6 +14,7 @@ import zlib
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 from xml.sax.saxutils import quoteattr
 
 import structlog
@@ -27,6 +28,10 @@ from . import events as ev
 from . import fishing as fs
 from . import gemmaze as gm
 from .guild import Guilds
+
+if TYPE_CHECKING:
+    from ..templates.repository import GameTemplates
+    from .session import OnlinePlayers
 
 log = structlog.get_logger(__name__)
 
@@ -326,7 +331,8 @@ def write(folder: Path, name: str, body: bytes) -> None:
 
 
 async def run(
-    folder: Path, characters: CharacterService, guilds: Guilds, server_id: int, clock: Clock, every: float
+    folder: Path, characters: CharacterService, guilds: Guilds, server_id: int, clock: Clock, every: float,
+    templates: GameTemplates | None = None, online: OnlinePlayers | None = None,
 ) -> None:
     """Loop dos rankings (``app.py`` cancela ao desligar). A primeira rodada sai já; um arquivo que falha é
     registrado sem impedir o outro, e a próxima rodada tenta de novo."""
@@ -339,7 +345,18 @@ async def run(
         ("singlepass.xml", singlepass_order),
     )
     while True:
+        if templates is not None:
+            from . import leaderboards
+
+            try:
+                entries, gains, towers = await leaderboards.collect(characters, server_id, clock, templates, online)
+                for name, body in leaderboards.build(entries, gains, towers, guilds, server_id, clock.now()).items():
+                    write(folder, name, body)
+            except Exception:
+                log.exception("main rankings failed", pasta=str(folder))
         for name, build in files:
+            if name == "fight.xml" and templates is not None:
+                continue
             try:
                 write(folder, name, await build(characters, guilds, server_id, clock))
             except Exception:
