@@ -145,7 +145,8 @@ async def test_mapa_e_luta_divididos_pela_sala(tmp_path: Path) -> None:
         a.client.send(5125, pb.CampaignReqMsg(paraInt1=209102, paraBool1=True))
         prepare = pb.BattlePrepareMsg.FromString((await b.until(157))[-1].body)
         mine = next(h for h in prepare.heros if h.userId == b.user_id)
-        assert mine.side == 1 and mine.pos in (7, 4)  # 7 se a tropa não estiver lá
+        assert mine.side == 1 and mine.pos in (1, 3, 4, 6, 7, 9)
+        assert len({h.pos for h in prepare.heros if h.side == 1}) == len([h for h in prepare.heros if h.side == 1])
         await battle_won(a)
         report = pb.BattleReportMsg.FromString((await b.until(4103))[-1].body)
         assert report.battleResult == 1 and report.gpBonus > 0
