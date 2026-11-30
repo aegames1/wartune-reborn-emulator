@@ -430,7 +430,8 @@ async def test_grupo_de_1021_libera_o_chefe_e_fecha_a_masmorra(tmp_path: Path) -
         last = await battle(g, WOLVES_1021[-1])
         # drop (83), aviso, DISAPPEARD, FLICKER, chefe novo; desvio: o oficial (#1408-#1422) solta antes do 128 do lobo
         # e manda o 128 do chefe depois do 4382 (docs/salas-campanha.md)
-        assert codes(last)[-6:] == [83, 126, 143, 143, 128, 4382]
+        assert codes(last)[-6:] == [143, 128, 126, 143, 128, 4382]
+        assert pb.CampaignNodeUpdateMsg.FromString(last[-5].body).nodeState == DONE
         movies = [pb.PlayerMovieMsg.FromString(p.body) for p in last if p.code == 143]
         assert [(m.movieType, m.targetId) for m in movies] == [("DISAPPEARD", 14074), ("FLICKER", 14073)]
         notice = next(p.body for p in last if p.code == 126)
