@@ -21,11 +21,17 @@ async def test_taxas_seeded_with_sources(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=19000) as g:
         taxas = g.server.services.world.settings["taxas"]
         keys = set(taxas) - {"source"}
-        assert keys == {
+        paths = {
             k
             for name in taxas["source"]
             for k in name.replace("mount_star_bless/chance", "mount_star_bless mount_star_chance").split()
         }
+        assert keys == {path.split(".")[0] for path in paths}
+        for path in paths:
+            value = taxas
+            for key in path.split("."):
+                assert key in value, path
+                value = value[key]
         assert taxas["fate_wheel"] == {"1": 144, "2": 90, "3": 63, "4": 45, "10": 18}
 
 
