@@ -280,7 +280,8 @@ async def test_entrega_ate_nivel_10_bate_com_o_oficial(tmp_path: Path, template_
                 rules.quest_event(snap, templates, kind, para1, para2 or 1)
         await g.server.services.characters.save(*snap.items)  # o item da bolsa precisa existir no banco (como no jogo)
         g.client.send(5014, pb.QuestFinishedReqMsg(templateId=template_id))
-        got = await g.idle(0.5)
+        # Wait for the actual response rather than assuming the server starts within 500 ms.
+        got = await g.until(52) + await g.idle(0.5) if template_id == 500 else await g.idle(0.5)
         # texto do 83 entre aspas, como na tabela (o encodeMsg cru do pacote)
         textos = [f'"{pb.ChatChannelMsg.FromString(p.body).encodeMsg}"' for p in got if p.code == 83]
         assert [p.code for p in got] == codigos, " ".join(str(p.code) for p in got)
