@@ -90,6 +90,9 @@ def army(s: GameSession, snap: PlayerSnapshot) -> tuple[pb.ArmyArmyMsg, int]:
     if mount and rest is not None and rest.value:
         mount = 0
     msg = b.army_msg(snap, castle, hero, stats.fighting_capacity, arm, pawn, mount)
+    mine = s.ctx.guilds.of(snap.character.id)
+    msg.consortiaId = mine[0].id or 0 if mine else 0
+    msg.consortiaName = mine[0].name if mine else ""
     msg.cloth = rules.cloth_avatar(snap, templates)
     msg.wing = rules.avatar(snap, templates, rules.WING)
     msg.hat = rules.avatar(snap, templates, rules.HAT)

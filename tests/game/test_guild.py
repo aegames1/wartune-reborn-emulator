@@ -10,6 +10,7 @@ from wartune_server.game import bag, rules
 from wartune_server.game import events as ev
 from wartune_server.game import guild as gd
 from wartune_server.game.handlers import guild as handlers
+from wartune_server.game.handlers import outer_city
 from wartune_server.game.handlers.guild import altar
 from wartune_server.game.session import GameSession
 from wartune_server.protocol import Packet
@@ -75,6 +76,8 @@ async def test_joining_matches_the_official_sequence(tmp_path: Path) -> None:
         a.client.send(5134, pb.ConsortiaMsg(applyId=apply_id, result=True))
         got = await other.idle()
         assert [p.code for p in got if p.code in (3, 150, 117, 111, 4266, 83, 164)] == [3, 150, 117, 111, 4266, 83, 164]
+        army = _one(got, 150, pb.ArmyArmyMsg)
+        assert (army.consortiaId, army.consortiaName) == (_guild(a).id, "Lobos")
         alert = _one(got, 111, pb.ChatChannelMsg).encodeMsg
         assert alert == "Congratulations! You have joined Guild  [Lobos]."
         chat = _one(got, 83, pb.ChatChannelMsg)
@@ -83,6 +86,36 @@ async def test_joining_matches_the_official_sequence(tmp_path: Path) -> None:
             'name="Bruxa" consortiaId="1" serverName="" grades="0" /> has just become the guilds newest member!'
         )
         assert _one(await a.idle(), 83, pb.ChatChannelMsg).encodeMsg == chat.encodeMsg
+
+
+async def test_profile_guild_name_updates_in_army_and_simple_info(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as a:
+        await _create(a)
+        b = await _member(a, "bruxa")
+        c = await a.join("clara")
+        guild_id = _guild(a).id
+
+        # O perfil e o mapa usam representações distintas do mesmo jogador.
+        for target, expected in ((a, (guild_id, "Lobos")), (b, (guild_id, "Lobos")), (c, (0, ""))):
+            compact = outer_city._army_brief(_session(target))
+            assert (compact.consortiaId, compact.consortiaName) == expected
+            a.client.send(8200, pb.InfoReqMsg(otherId=target.user_id))
+            info = _one(await a.idle(), 4128, pb.InfoRspMsg).info
+            assert (info.consortiaID, info.consortiaName) == expected
+
+        _char(a).point = 1000
+        a.client.send(5148, pb.ConsortiaRenameReqMsg(newName="Corvos", payType=1))
+        got = await a.idle()
+        assert _one(got, 49, pb.ConsortiaRenameRspMsg).result
+        for packets in (got, await b.idle()):
+            army = _one(packets, 150, pb.ArmyArmyMsg)
+            assert (army.consortiaId, army.consortiaName) == (guild_id, "Corvos")
+
+        compact = outer_city._army_brief(_session(b))
+        assert (compact.consortiaId, compact.consortiaName) == (guild_id, "Corvos")
+        a.client.send(8200, pb.InfoReqMsg(otherId=b.user_id))
+        info = _one(await a.idle(), 4128, pb.InfoRspMsg).info
+        assert (info.consortiaID, info.consortiaName) == (guild_id, "Corvos")
 
 
 async def test_recruit_notice_five_per_day(tmp_path: Path) -> None:
@@ -130,6 +163,8 @@ async def test_create_needs_level_and_gold_and_tells_the_client(tmp_path: Path) 
         assert _one(got, 117, pb.ConsortiaMsg).consortiaId == guild.id
         player = _one(got, 3, pb.PlayerMsg)
         assert (player.consortiaId, player.consortiaName) == (guild.id, "Lobos")
+        army = _one(got, 150, pb.ArmyArmyMsg)
+        assert (army.consortiaId, army.consortiaName) == (guild.id, "Lobos")
         info = _one(got, 164, pb.ConsortiaInfoMsg)
         assert (info.chairmanName, info.currentCount, info.levels) == ("Maga", 1, 1)
         assert _char(a).gold == 1_000_000 - handlers.CREATE_GOLD
@@ -184,7 +219,10 @@ async def test_invite_answer_quit_cooldown_and_kick(tmp_path: Path) -> None:
         assert _session(a).ctx.guilds.of(a.user_id) is not None
 
         c.client.send(5146, pb.ConsortiaQuitReqMsg())
-        assert _one(await c.idle(), 117, pb.ConsortiaMsg).consortiaId == 0
+        got = await c.idle()
+        assert _one(got, 117, pb.ConsortiaMsg).consortiaId == 0
+        army = _one(got, 150, pb.ArmyArmyMsg)
+        assert (army.consortiaId, army.consortiaName) == (0, "")
         assert _char(c).is_auto
         c.client.send(5135, pb.ConsortiaMsg(consortiaId=_guild(a).id))  # 24 h de espera
         assert not [p for p in await c.idle() if p.code == 35]
@@ -193,7 +231,10 @@ async def test_invite_answer_quit_cooldown_and_kick(tmp_path: Path) -> None:
         a.client.send(5137, pb.ConsortiaMsg(otherId=b.user_id, positionId=3))
         assert _one(await b.idle(), 50, pb.ConsortiaMsg).positionId == 3
         a.client.send(5132, pb.ConsortiaMsg(otherId=b.user_id))
-        assert _one(await b.idle(), 117, pb.ConsortiaMsg).consortiaId == 0
+        got = await b.idle()
+        assert _one(got, 117, pb.ConsortiaMsg).consortiaId == 0
+        army = _one(got, 150, pb.ArmyArmyMsg)
+        assert (army.consortiaId, army.consortiaName) == (0, "")
         got = await a.idle()  # (visto) 231733 #4448-#4449: 164 e o aviso no chat da guilda
         assert [p.code for p in got if p.code in (164, 83)] == [164, 83]
         assert _one(got, 83, pb.ChatChannelMsg).encodeMsg.endswith(

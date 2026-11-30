@@ -78,6 +78,11 @@ def _player(o: GameSession) -> None:
     o.send(S_PLAYER, b.complete(player_info(o, o.snapshot)))
 
 
+def _refresh_army(o: GameSession) -> None:
+    assert o.snapshot is not None
+    o.send(S_ARMY, b.complete(army(o, o.snapshot)[0]))
+
+
 def _alert(s: GameSession, text: str) -> None:
     s.send(S_ALERT, b.complete(pb.ChatChannelMsg(channel=7, encodeMsg=text)))
 
@@ -129,7 +134,7 @@ def _joined(s: GameSession, guild: Consortia, player_id: int, welcome: bool = Tr
     joiner = other.snapshot.character if other is not None and other.snapshot is not None else _profile(s, player_id)
     if other is not None and other.snapshot is not None:
         _player(other)
-        other.send(S_ARMY, b.complete(army(other, other.snapshot)[0]))
+        _refresh_army(other)
         other.send(S_STATE, b.complete(pb.ConsortiaMsg(consortiaId=guild.id)))
         if welcome:
             _alert(other, f"Congratulations! You have joined Guild  [{guild.name}].")
@@ -144,6 +149,7 @@ def _left(s: GameSession, player_id: int, guild: Consortia | None) -> None:
     if other is not None and other.snapshot is not None:
         other.send(S_STATE, b.complete(pb.ConsortiaMsg(consortiaId=0)))
         _player(other)
+        _refresh_army(other)
     if guild is not None and guild.id in s.ctx.guilds.guilds:
         _push_info(s, guild)
 

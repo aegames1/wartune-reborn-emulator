@@ -40,6 +40,7 @@ from .common import (
     _player,
     _profile,
     _push_info,
+    _refresh_army,
     _refuse,
     _text,
 )
@@ -289,7 +290,9 @@ async def rename(s: GameSession, msg: pb.ConsortiaRenameReqMsg) -> None:
     await s.ctx.characters.save(c, mine[0], *([entry] if entry else []))
     s.send(S_RENAME, b.complete(pb.ConsortiaRenameRspMsg(result=True)))
     _player(s)
+    _refresh_army(s)
     _push_info(s, mine[0])
     for o in gd.online_members(s.ctx, mine[0].id or 0):
         if o is not s:
-            _player(o)  # o nome da guilda vai no PlayerMsg
+            _player(o)
+            _refresh_army(o)

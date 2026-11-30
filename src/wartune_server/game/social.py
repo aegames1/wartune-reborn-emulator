@@ -93,6 +93,7 @@ def last_seen(c: Character) -> datetime | None:
 
 
 def simple_player(ctx: GameContext, c: Character) -> pb.SimplePlayerInfoMsg:
+    guild = ctx.guilds.of(c.id or 0)
     return b.complete(
         pb.SimplePlayerInfoMsg(
             userId=c.id,
@@ -107,6 +108,8 @@ def simple_player(ctx: GameContext, c: Character) -> pb.SimplePlayerInfoMsg:
             job=c.job,
             fightingCapacity=c.fighting_capacity,
             state=state_of(ctx, c.id or 0),
+            consortiaID=guild[0].id or 0 if guild else 0,
+            consortiaName=guild[0].name if guild else "",
             logOutTime=b.fmt_time(seen) if (seen := last_seen(c)) else b.NEVER,
             right=1,
         )
