@@ -785,17 +785,28 @@ async def appell_exchange(s: GameSession, msg: pb.AppellExchangeMsg) -> None:
 
     await events.title_ranks(s)
     listed = events.titles_msg(s)
-    if msg.look:
-        send(s, S_APPELLS, listed)
-        return
     earned = {a.appellId for a in listed.appells if a.isGet}
-    # (dedução) trocar responde como tirar: 3 e 150 com o appellId novo
-    if (msg.appellId == 0 and snap.character.appell_id) or (
-        msg.appellId in earned and msg.appellId != snap.character.appell_id
-    ):
-        snap.character.appell_id = msg.appellId
+    current = snap.character.appell_id
+    # Ranking and temporary ownership can change between listing and selection.
+    # Never leave an expired title equipped, and always return the current list.
+    selected = current if current in earned else 0
+    if not msg.look:
+        if msg.appellId == 0 or msg.appellId in earned:
+            selected = msg.appellId
+        else:
+            requested = next((a for a in listed.appells if a.appellId == msg.appellId), None)
+            s.log.info(
+                "8597 recusado: título não obtido", titulo=msg.appellId,
+                equipado=current, nivel=snap.character.grades,
+                progresso=requested.value if requested is not None else None,
+            )
+    if selected != current:
+        snap.character.appell_id = selected
         await s.ctx.characters.save(snap.character)
+    send(s, S_APPELLS, listed)
+    # Re-selecting an equipped title (or clearing an already empty slot) is a
+    # valid idempotent operation. Resend the authoritative selection even if
+    # unchanged, so a stale client checkbox can recover.
+    if not msg.look or selected != current:
         _player(s)
         _army(s)
-        return
-    s.log.info("8597 recusado: título não obtido", titulo=msg.appellId)
