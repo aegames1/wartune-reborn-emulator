@@ -857,6 +857,12 @@ def load_pending(data: dict[str, Any]) -> None:
     """Devolve o que ``dump_pending`` gravou (arranque)."""
     from . import wedding  # wedding importa este módulo
 
+    # Startup restores a snapshot, not an incremental merge.
+    _proposals.clear()
+    _offers.clear()
+    _divorce_asks.clear()
+    _heart_asks.clear()
+    _hearts.clear()
     for t, d in data.get("proposals", {}).items():
         _proposals[int(t)] = {int(p): (x, datetime.fromisoformat(w)) for p, (x, w) in d.items()}
     _offers.update({int(k): (v[0], v[1], v[2]) for k, v in data.get("offers", {}).items()})
