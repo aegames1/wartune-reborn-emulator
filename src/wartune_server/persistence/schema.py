@@ -1203,3 +1203,15 @@ def map_entities() -> None:
     ):
         mapper_registry.map_imperatively(entity, table)
     _mapped = True
+
+
+# These migration-owned tables retain rollback data, not application entities.
+MIGRATION_BACKUP_TABLES = frozenset({
+    "campaign_quest_drops_0152_backup",
+    "campaign_reconstruction_0155_backup",
+    "campaign_reconstruction_0156_backup",
+})
+
+
+def include_schema_object(obj: Any, name: str, type_: str, reflected: bool, compare_to: Any) -> bool:
+    return not (type_ == "table" and reflected and compare_to is None and name in MIGRATION_BACKUP_TABLES)
