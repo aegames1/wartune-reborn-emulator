@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from tests.game.harness import Game, logged_in
 from wartune_server.domain.models import Item, PlayerSnapshot
 from wartune_server.game import events as ev
@@ -232,3 +234,88 @@ async def test_anel_eliminar_sorteia_masmorra_e_conta_so_nela(tmp_path: Path, mo
             .reward[0]
             .isComplete
         )
+
+
+@pytest.mark.parametrize("quality", range(1, 6))
+async def test_bounty_scroll_accepts_fixed_quality_and_preserves_board(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, quality: int
+) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = _snap(g)
+        snap.character.grades = 19
+        s = g.server.online.get(g.user_id)
+        assert s is not None
+        now = s.ctx.clock.now()
+        pool = offer._offer_pool(s, snap)
+        row = next(r for r in pool if int(r["TemplateId"]) == 24)
+        monkeypatch.setattr(offer, "_offer_pool", lambda *_: [row])
+
+        board = ev.state(snap, "offer:list", now)
+        # Identical template in the final slot must not be changed by a scroll.
+        board.text = json.dumps({"ids": [24, 25, 46, 24], "q": [1, 2, 3, 4], "st": [1, 1, 1, 1]})
+        original_board = board.text
+        scroll = Item(g.user_id, 2130000 + quality, pos=30, count=2 if quality >= 4 else 1)
+        other = Item(g.user_id, 2130005, pos=31)
+        snap.items.extend([scroll, other])
+        await g.server.services.characters.save(board, scroll, other)
+
+        g.client.send(5006, pb.ItemUseMsg(pos=30, count=2, bagType=1))
+        got = await g.until(4198)
+        assert [p.code for p in got] == [115, 4198]
+        [info] = pb.RewardUpdatedRspMsg.FromString(got[-1].body).reward
+        assert (info.templateId, info.quality, info.isComplete, info.isAccept) == (24, quality, False, False)
+        [moved] = pb.ItemMovedListMsg.FromString(got[0].body).moved
+        assert moved.HasField("item") == (quality >= 4)
+        assert scroll.count == (1 if quality >= 4 else 0)
+        assert (scroll in snap.items) == (quality >= 4)
+        assert board.text == original_board
+        assert ev.daily(snap, "offer:count", now).value == 0
+
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert saved is not None
+        saved_task = next(st for st in saved.events if st.key == "offer:task")
+        assert saved_task.value == 24 and json.loads(saved_task.text) == {"q": quality}
+        assert sum(i.count for i in saved.items if i.pos == 30 and i.template_id == scroll.template_id) == (
+            1 if quality >= 4 else 0
+        )
+
+        # Cannot consume a second scroll or accept a board quest while one is active.
+        g.client.send(5006, pb.ItemUseMsg(pos=31, count=1, bagType=1))
+        g.client.send(8288, pb.RewardAddedMsg(rewardId=0))
+        assert await g.idle() == [] and other.count == 1
+
+        if quality == 5:
+            await offer.progress(s, offer.TREE_FRIEND, 2)
+            await g.until(4198)
+            g.client.send(8291, pb.RewardFinishedReqMsg(templateId=24))
+            got = await g.until(4196) + await g.until(83)
+            assert _board(got).rewardTimes == 1
+            assert pb.ChatChannelMsg.FromString(got[-1].body).encodeMsg == "Received 18,240 EXP "
+        else:
+            g.client.send(8289, pb.RewardRemovedMsg(templateId=24))
+            got = await g.until(4197)
+            assert _board(got).rewardTimes == 0
+        assert board.text == original_board
+        assert offer._task(snap, now).value == 0
+
+
+async def test_bounty_scroll_daily_limit_and_empty_pool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = _snap(g)
+        snap.character.grades = 19
+        s = g.server.online.get(g.user_id)
+        assert s is not None
+        now = s.ctx.clock.now()
+        scroll = Item(g.user_id, 2130004, pos=30, count=2)
+        snap.items.append(scroll)
+        await g.server.services.characters.save(scroll)
+        count = ev.daily(snap, "offer:count", now)
+        count.value = offer.BASE_COUNT
+        g.client.send(5006, pb.ItemUseMsg(pos=30, count=1, bagType=1))
+        assert await g.idle() == [] and scroll.count == 2
+
+        count.value = 0
+        monkeypatch.setattr(offer, "_offer_pool", lambda *_: [])
+        g.client.send(5006, pb.ItemUseMsg(pos=30, count=1, bagType=1))
+        assert await g.idle() == [] and scroll.count == 2
+        assert offer._task(snap, now).value == 0

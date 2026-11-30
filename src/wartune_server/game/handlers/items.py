@@ -50,6 +50,7 @@ S_EFFECT, S_ITEM_BUFFER = 110, 4188  # PropertyUpdatedMsg e ItemBufferRspMsg dos
 BOX, USE, GEM_BOX, BLOOD, EFFECT = "298", "203", "206", "209", "201"  # ItemTempInfo.SonType usáveis
 MOUNT_CARD = "218"  # carta de montaria
 POWER_CARD = "600"  # carta de poder (systems.CARD_ITEM)
+BOUNTY_SCROLL = "213"  # Property1 = qualidade da missão
 PROTECTION = buffs.PROTECTION  # City Protection Token (208006): o cliente conta pelo 4452 e para com o 8562
 S_CASTLE_TIME = 4452
 STORE_STONE = 208014  # Soul Crystal (SonType 293): Property1 = EXP do cristal (8484)
@@ -284,7 +285,7 @@ async def bag_move(s: GameSession, msg: pb.ItemReqMsg) -> None:
 @router.on(5006)
 async def use_item(s: GameSession, msg: pb.ItemUseMsg) -> None:
     """Usa um item da mochila conforme o SonType: pacote (298), recurso (203), caixa de pedras
-    (206), poção de HP (209), pergaminho de efeito (201), Divine Light (316) ou carta de montaria (218). Os outros
+    (206), poção de HP (209), pergaminho de efeito (201), bounty (213), Divine Light (316) ou carta de montaria (218). Os outros
     dependem de sistemas que não existem e são recusados."""
     snap = s.snapshot
     assert snap is not None
@@ -302,6 +303,10 @@ async def use_item(s: GameSession, msg: pb.ItemUseMsg) -> None:
     uses[monsters.FOG_SON_TYPE] = _use_divine_light
     uses[MOUNT_CARD] = _use_mount_card
     uses[POWER_CARD] = _use_power_card
+    if row.get("SonType") == BOUNTY_SCROLL:
+        from .offer import use_bounty_scroll  # offer imports player
+
+        uses[BOUNTY_SCROLL] = use_bounty_scroll
     use = uses.get(row.get("SonType", ""))
     if use is None or not await use(s, item, row, n):
         s.log.info("5006 recusado", pedido=str(msg), item=item.template_id, sontype=row.get("SonType"))

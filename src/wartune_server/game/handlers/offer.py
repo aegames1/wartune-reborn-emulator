@@ -190,14 +190,18 @@ def _board(snap: PlayerSnapshot, now: datetime) -> EventState:
     return ev.state(snap, "offer:list", now)
 
 
-def _roll(s: GameSession, snap: PlayerSnapshot, now: datetime) -> EventState:
-    """Sorteia as 4 tarefas do painel (RewardTemps tipo 0 do nível, peso ``Rands``)."""
+def _offer_pool(s: GameSession, snap: PlayerSnapshot) -> list[Row]:
     grade = snap.character.grades
-    pool = [
+    return [
         r
         for r in s.ctx.templates.find("RewardTemps", Type=OFFER)
         if int(r["NeedMinLevel"]) <= grade < int(r["NeedMaxLevel"]) and int(r["Rands"]) > 0
     ]
+
+
+def _roll(s: GameSession, snap: PlayerSnapshot, now: datetime) -> EventState:
+    """Sorteia as 4 tarefas do painel (RewardTemps tipo 0 do nível, peso ``Rands``)."""
+    pool = _offer_pool(s, snap)
     # com reposição: (visto) oficial_20261024-121659-1 #501 com a 24 duas vezes no mesmo painel
     picks = random.choices(pool, weights=[int(r["Rands"]) for r in pool], k=SLOTS) if pool else []
     ids = [int(r["TemplateId"]) for r in picks]
@@ -222,7 +226,7 @@ def _fresh_msg(s: GameSession, snap: PlayerSnapshot, now: datetime) -> pb.Reward
 
 
 def _task(snap: PlayerSnapshot, now: datetime) -> EventState:
-    """Tarefa aceita: ``value`` = TemplateId (0 = nenhuma), ``text`` = {"q": qualidade, "pos": slot}."""
+    """Tarefa aceita: ``value`` = TemplateId (0 = nenhuma), ``text`` = {"q": qualidade, "pos": slot} (sem pos para pergaminho)."""
     return ev.state(snap, "offer:task", now)
 
 
@@ -285,11 +289,54 @@ async def offer_accept(s: GameSession, msg: pb.RewardAddedMsg) -> None:
     _send_board(s, snap, now)
 
 
+async def use_bounty_scroll(s: GameSession, item: Item, row: Row, _: int) -> bool:
+    """SonType 213: accept one bounty of the scroll's Property1 quality.
+
+    The client permits only one active bounty and requires a remaining daily attempt.
+    Without a scroll-use capture, reuse the weighted board pool but keep the accepted
+    quest independent of board slots. The daily counter advances on completion.
+    """
+    snap = s.snapshot
+    assert snap is not None
+    now = s.ctx.clock.now()
+    task = _task(snap, now)
+    quality = int(row.get("Property1") or 0)
+    if (
+        snap.character.grades < OPEN_GRADE
+        or task.value
+        or ev.daily(snap, "offer:count", now).value >= BASE_COUNT
+        or not 1 <= quality <= 5
+        or item.count <= 0
+    ):
+        return False
+    pool = _offer_pool(s, snap)
+    if not pool:
+        return False
+    picked = random.choices(pool, weights=[int(r["Rands"]) for r in pool], k=1)[0]
+    old_task = (task.value, task.text, task.updated_at)
+    old_count = item.count
+    # Scrolls are not batch-usable (IsCanBatch=false). Consume the clicked stack.
+    gone = bag.take_one(snap, item)
+    task.value, task.text, task.updated_at = int(picked["TemplateId"]), json.dumps({"q": quality}), now
+    try:
+        await s.ctx.characters.save(task, *([] if gone else [item]), delete=(item,) if gone else ())
+    except Exception:
+        task.value, task.text, task.updated_at = old_task
+        item.count = old_count
+        if gone:
+            snap.items.append(item)
+        raise
+    s.send(S_ITEMS, rewards.taken_msg(item, gone, s.player_id))
+    s.send(S_REWARD, pb.RewardUpdatedRspMsg(reward=[_task_info(task)]))
+    return True
+
+
 def _clear(snap: PlayerSnapshot, now: datetime, state: int) -> tuple[EventState, EventState, int, int]:
     board, task = _board(snap, now), _task(snap, now)
     data, info = _json(board), _json(task)
-    if data and info.get("pos", -1) < len(data["ids"]) and data["ids"][info["pos"]] == task.value:
-        data["st"][info["pos"]] = state
+    pos = info.get("pos", -1)
+    if data and 0 <= pos < len(data["ids"]) and data["ids"][pos] == task.value and data["st"][pos] == ACCEPTED:
+        data["st"][pos] = state
         board.text = json.dumps(data)
     tid = task.value
     task.value, task.text, task.updated_at = 0, "", now
