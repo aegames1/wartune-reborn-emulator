@@ -145,7 +145,7 @@ async def test_1002_do_1131_ao_karlan_e_a_segunda_etapa(tmp_path: Path, monkeypa
         g.client.send(8282, pb.BatterLastInfoMsg(count=7))
         end = await won(g)
         # inglesa #2703-#2714; o 4152 e o 83 a mais são a devoção do leed 4, que a inglesa já tinha do tutorial (#521)
-        assert codes(end)[-12:] == [4382, 3, 137, 4151, 83, 135, 4165, 150, 150, 140, 4152, 83]
+        assert codes(end)[-12:] == [4382, 3, 137, 4151, 83, 4165, 150, 150, 140, 4152, 83, 135]
         msg = pb.CampaignReportMsg.FromString(next(p.body for p in end if p.code == 137))
         assert (msg.totalGp, msg.batter, msg.failedCount) == (839, 7, 0)
         assert [text(p) for p in end if p.code == 83][-2:] == [
@@ -192,7 +192,7 @@ async def test_1002_do_1131_ao_karlan_e_a_segunda_etapa(tmp_path: Path, monkeypa
         assert 138 not in codes(end)
         # inglesa #3155-#3166 (lá sem subida de nível; aqui o mago de teste sobe e vêm 139/100 do push_level)
         tail = [c for c in codes(end) if c not in (139, 100)][-10:]
-        assert tail == [4382, 3, 137, 4151, 83, 135, 4165, 150, 150, 140]
+        assert tail == [4382, 3, 137, 4151, 83, 4165, 150, 150, 140, 135]
         rank = pb.RankListRspMsg.FromString(next(p.body for p in end if p.code == 4151))
         assert [r.campaignId for r in rank.rankInfo] == [1002]
         snap = await characters.snapshot(g.user_id)
