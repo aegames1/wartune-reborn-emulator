@@ -30,6 +30,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import json
+import os
 import re
 import struct
 import sys
@@ -43,7 +44,7 @@ VERSIONS = Path("src/wartune_server/persistence/migrations/versions")
 CAPTURED = VERSIONS / "0098_masmorras_solo.json"
 OUT = VERSIONS / "0099_masmorras_geradas.json"
 TEMPLATES = Path("data/templates/tempinfos.xml")
-MIRROR = Path("D:/xampp/htdocs/wartune/mirror/res134-bmclas-sq.7road.net/maps")
+MIRROR = Path(os.environ.get("WARTUNE_MAPS_DIR", "D:/xampp/htdocs/wartune/mirror/res134-bmclas-sq.7road.net/maps"))
 SINGLE = ("1104", ["1091"])  # planta de etapa de um mapa
 MULTI = ("1201", ["1291", "1292"])  # planta de etapa de vários mapas: meio (portal) e fim (chefe)
 LUCK_STONES = range(2040101, 2040110)
