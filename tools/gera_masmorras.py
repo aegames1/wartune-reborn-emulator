@@ -373,7 +373,7 @@ def stage(g: Gen, plan: dict[str, Any], plan_maps: list[str], maps: list[int], c
             npc_heroes = {n["heroTempId"] for n in entry.get("nodes", [])
                           if n["masterType"] not in (41, 42) and n.get("heroTempId", -1) > 0}
             battle_heroes = {h["tempId"] for b in out["battles"].values()
-                             if b["map"] == new for h in b["heroes"]}
+                             if b["map"] == new for h in b["heroes"] if h["side"] == 2}
             hero_ids = {int(swap_h[h]["TemplateId"]) if h in swap_h and h not in npc_heroes else h
                         for h in entry["army"]["hero"]}
             entry["army"] = {
