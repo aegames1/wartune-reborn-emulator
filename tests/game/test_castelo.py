@@ -208,6 +208,51 @@ EXP_SEED = 2160024  # semente de EXP (Property2 -700) da fazenda roubada em ofic
 SEED = 2160001  # [L1] Gold Seed: 3000 de ouro em 60 min (rende 2400, amadurece em 59; só turco: ciftlik.json)
 
 
+async def test_farm_pest_timestamps_and_removal_in_game_timezone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The client uses game-local sysCurtime, not UTC, to decide when pests appear."""
+    from wartune_server.domain import gameday
+
+    monkeypatch.setattr(gameday, "GAME_TZ", gameday.GAME_TZ)
+    clock = FakeClock(datetime(2026, 1, 1, 12, tzinfo=UTC))
+    async with logged_in(tmp_path, novice=READY, clock=clock, timezone="UTC-5") as g:
+        snap = _snap(g)
+        planted = clock.now()
+        crop = FarmLand(g.user_id, 0, SEED, planted, planted + timedelta(minutes=59), 2400, worm=2, grass=2)
+        snap.lands.append(crop)
+        await g.server.services.characters.save(crop)
+
+        g.client.send(15044, pb.FarmOperReqMsg(friendId=g.user_id, opType=0))
+        info = pb.FarmInfoRspMsg.FromString((await g.until(4386))[-1].body)
+        land = info.farmLandInfo[0]
+        assert (land.plantingTime, land.matureTime) == ("2026-01-01 07:00:00", "2026-01-01 07:59:00")
+        assert land.isWormParam2 and land.isGrassParam2
+
+        # Neither pest has appeared at planting time.
+        for op in (2, 3):
+            g.client.send(15044, pb.FarmOperReqMsg(friendId=g.user_id, opType=op, pos=0))
+            land = pb.FarmInfoRspMsg.FromString((await g.until(4387))[-1].body).farmLandInfo[0]
+            assert (land.result, land.rewardCount) == (1, 2400)
+
+        # At 40 minutes, both second-phase pests are visible to the client.
+        clock.advance(40 * 60)
+        for op, expected in ((2, 2700), (3, 3000)):
+            g.client.send(15044, pb.FarmOperReqMsg(friendId=g.user_id, opType=op, pos=0))
+            land = pb.FarmInfoRspMsg.FromString((await g.until(4387))[-1].body).farmLandInfo[0]
+            assert (land.result, land.rewardCount) == (0, expected)
+            assert (land.plantingTime, land.matureTime) == ("2026-01-01 07:00:00", "2026-01-01 07:59:00")
+            assert not land.isWormParam2
+            assert land.isGrassParam2 == (op == 2)
+
+        # Removing an already cleared pest must not grant additional yield.
+        g.client.send(15044, pb.FarmOperReqMsg(friendId=g.user_id, opType=2, pos=0))
+        land = pb.FarmInfoRspMsg.FromString((await g.until(4387))[-1].body).farmLandInfo[0]
+        assert (land.result, land.rewardCount) == (1, 3000)
+        saved = (await g.server.services.characters.snapshot(g.user_id)).lands[0]
+        assert (saved.worm, saved.grass, saved.reward_count) == (0, 0, 3000)
+
+
 async def test_farm_plant_accelerate_and_pick(tmp_path: Path) -> None:
     clock = FakeClock()
     async with logged_in(tmp_path, novice=READY, clock=clock) as g:
