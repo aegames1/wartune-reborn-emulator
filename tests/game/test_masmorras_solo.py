@@ -108,3 +108,35 @@ async def test_serpent_den_teleporters(tmp_path: Path) -> None:
         await flow_battle(g, 109106)
         got = await flow_battle(g, 109107)
         assert 135 in {p.code for p in got}
+
+
+async def test_edena_avenger_is_optional_and_fightable(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        await enter(g, 1106)
+        s = g.server.online.get(g.user_id)
+        assert s is not None and s.campaign is not None
+        assert s.campaign.map_id == 1251
+        for camp in (125102, 125106, 125108, 125103):
+            await flow_battle(g, camp)
+        g.client.send(5125, pb.CampaignReqMsg(paraInt1=125104, paraBool1=True))
+        await g.idle()
+        c = s.campaign
+        assert c is not None and c.map_id == 1252
+        spec = c.battle(125204)
+        assert spec is not None
+        enemies = [h for h in spec["heroes"] if h["side"] == 2]
+        assert len(enemies) == 1
+        assert enemies[0]["tempId"] == 1132
+        assert enemies[0]["maxHp"] == 10230
+        assert enemies[0]["res"] == "boss006"
+        assert 60144 in enemies[0]["skillId"]
+        got = await flow_battle(g, 125204)
+        assert 135 not in {p.code for p in got}
+        assert s.campaign is c and not c.finished
+        assert c.nodes[125204]["state"] == 8
+        assert c.nodes[125203]["state"] == 1
+        assert c.battle(125203)["heroes"][0]["tempId"] == 1131
+        await flow_battle(g, 125202)
+        await flow_battle(g, 125205)
+        got = await flow_battle(g, 125203)
+        assert 135 in {p.code for p in got}
