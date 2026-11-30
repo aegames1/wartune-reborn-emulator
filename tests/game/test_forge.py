@@ -118,7 +118,8 @@ async def test_compose_and_transform(tmp_path: Path) -> None:
             g,
             Item(g.user_id, 2129001, pos=0, count=6),
             Item(g.user_id, 2128101, pos=1),
-            Item(g.user_id, ATTACK_1, pos=2, count=3),
+            Item(g.user_id, ATTACK_1, pos=2, count=1),
+            Item(g.user_id, ATTACK_1, bag_type=0, pos=0, count=2),
         )
 
         g.client.send(5153, pb.StoreReqMsg(composeId=1, composeNum=1))
