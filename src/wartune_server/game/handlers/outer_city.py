@@ -63,6 +63,9 @@ S_TELEPORT, S_TELEPORT_FAIL = 4237, 4263
 S_BROAD_POS, S_ARMY_EXIT = 4167, 4168  # PosMoveMsg (rota de outro exército) e ArmyRemoveMsg (OuterCityController)
 TELEPORT_ENERGY, TELEPORT_POINT = 100, 100  # TransmitHandler
 VIP_PLUNDER_CRYSTALS = 7  # VipPrerogativeTempInfos "Bonus Kyanite from Plunder" (500 do VIP 4 em diante)
+# Historical player guide (2013): 1500–1700 Kyanite per city plunder. Exact formula unknown.
+# https://wartuneblog.wordpress.com/2013/04/15/academy-kyanites-guide/
+PLUNDER_KYANITE = 1600
 ARMY_IDLE, ARMY_MOVING, ARMY_FIGHTING = 0, 1, 2  # MapUpdatedMsg/ArmyArmyMsg.state
 # tutorial_en #773-#777: 18 tiles em 2,34 s (do 140 andando ao 140 parado). ponytail: velocidade fixa, sem
 # montaria nem efeitos
@@ -1237,7 +1240,7 @@ async def _castle_over(s: GameSession, battle: Battle, target: _Target, won: boo
     com Para1 1 na vitória e 0 na derrota (#1765: a missão 100 conta perdendo; 765 pede a vitória). O Daru são os
     soldados perdidos (``_casualties``; #1762: strategyBonus 172 = as 172 tropas de #1758). O ouro saqueado (4950 no
     grau 12, ``npc_castles.loot``) não vai no 4103 nem no 4382: entra no ouro e aparece no 109 seguinte (#6046);
-    o VIP soma a Kyanite do privilégio 7."""
+    o VIP soma a Kyanite do privilégio 7. Shared-world castles also award base Kyanite (estimated; configurable)."""
     snap = s.snapshot
     assert snap is not None and snap.arena is not None
     templates, now = s.ctx.templates, s.ctx.clock.now()
@@ -1254,6 +1257,9 @@ async def _castle_over(s: GameSession, battle: Battle, target: _Target, won: boo
         gold = d.character.gold * int(_player_castle(s)["loot_pct"]) // 100 if won else 0
         d.character.gold -= gold
     crystals = vip_right(s, snap, VIP_PLUNDER_CRYSTALS) if won else 0
+    if won and oc.template_of(target.where[0]) != oc.BASE_MAP:
+        # NPC castles substitute for real opponents on low-population servers. No base reward in the tutorial.
+        crystals += max(0, int(s.ctx.world.settings.get("plunder_kyanite", PLUNDER_KYANITE)))
     snap.character.gold += gold
     snap.character.crystals += crystals
     if won:
@@ -1265,12 +1271,14 @@ async def _castle_over(s: GameSession, battle: Battle, target: _Target, won: boo
     quests = rules.quest_event(snap, templates, ATTACK_CASTLE, int(won), 1)
     letter = _castle_report(s, target, won, fight, gold, crystals, now)
     await s.ctx.characters.save(snap.character, snap.arena, *quests)
+    if crystals:
+        castle_yield(s)  # push the credited balance, not the pre-loot balance from _casualties
     await s.ctx.characters.write(lambda uow: stage(uow, letter))
     if quests:
         s.send(S_QUESTS, quest_update(quests, rules.quest_bitmap(snap)))
     notify(s.ctx.online, letter)
     if d is not None:
-        await _defender_after(s, d, target, won, fight, gold, now)
+        await _defender_after(s, d, target, won, fight, gold, crystals, now)
     s.log.info("relatório do castelo", castelo=target.id, carta=letter.id, venceu=won, ouro=gold, kyanite=crystals)
     _army_sync(s, ARMY_IDLE)
     _target_sync(s, target, CASTLE_IDLE)
@@ -1315,7 +1323,7 @@ def _defender_fight(s: GameSession, target: _Target) -> int:
 
 
 async def _defender_after(
-    s: GameSession, d: PlayerSnapshot, target: _Target, won: bool, fight: int, gold: int, now: datetime
+    s: GameSession, d: PlayerSnapshot, target: _Target, won: bool, fight: int, gold: int, crystals: int, now: datetime
 ) -> None:
     """O lado do dono do castelo atacado: o ouro saqueado sai dele (gravado: a sessão dele se online, o banco se não,
     ``_other``) e ele recebe o relatório da defesa (o mesmo XML com ``camp`` 2, o resultado do ponto de vista dele e
@@ -1332,7 +1340,7 @@ async def _defender_after(
         {"heroId": d.leader.template_id if d.leader else 0, **empty, "fight": _defender_fight(s, target),
          "grade": d.character.grades, "gold": -gold, "crystal": 0},
         {"heroId": snap.leader.template_id, **empty, "fight": fight, "grade": snap.character.grades, "gold": gold,
-         "crystal": 0},
+         "crystal": crystals},
     )  # fmt: skip
     letter = Mail(
         d.character.id or 0, now, "Battle Report", contents, mail_type=MailType.BATTLE_REPORT, send_type=SYSTEM_SENDER

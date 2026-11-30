@@ -82,6 +82,7 @@ async def test_ataque_ao_castelo_npc_e_relatorio(tmp_path: Path, monkeypatch: py
     monkeypatch.setattr(battle_mod.Battle, "_fight", lose)
     async with logged_in(tmp_path, novice=22500, clock=FakeClock()) as g:
         snap = await _to_map_1(g)
+        crystals = snap.character.crystals
         g.client.send(8201, pb.PhysicUpdateReqMsg(mapId=1, reqGrid="49_53"))
         page = pb.PhysicListUpdateMsg.FromString((await g.until(169))[-2].body)
         npc = next(c for c in page.baseCastle if c.id == ALADYR[0])
@@ -120,6 +121,8 @@ async def test_ataque_ao_castelo_npc_e_relatorio(tmp_path: Path, monkeypatch: py
             "heroId", "site1Name", "site1Count", "site2Name", "site2Count", "fight", "grade", "gold", "crystal"
         ]  # fmt: skip
         assert (me.get("site1Name"), me.get("site1Count"), me.get("gold")) == ("", "0", "0")
+        assert me.get("crystal") == "0"
+        assert snap.character.crystals == crystals
         assert (he.get("heroId"), he.get("fight"), he.get("grade"), he.get("gold")) == ("11012", "1760", "12", "0")
 
 
@@ -139,6 +142,7 @@ async def test_vitoria_no_castelo_npc_saque_e_protecao(tmp_path: Path, monkeypat
     async with logged_in(tmp_path, novice=22500, clock=FakeClock()) as g:
         snap = await _to_map_1(g)
         gold = snap.character.gold
+        crystals = snap.character.crystals
         g.client.send(5160, pb.MapPhysicAttackMsg(mapId=1, posX=ALADYR[1], posY=ALADYR[2]))
         prepare = pb.BattlePrepareMsg.FromString((await g.until(157))[-1].body)
         got = await g.fight(prepare) + await g.idle()
@@ -150,11 +154,16 @@ async def test_vitoria_no_castelo_npc_saque_e_protecao(tmp_path: Path, monkeypat
         back = pb.MapUpdatedMsg.FromString([p.body for p in got if p.code == 140][-1])
         assert (back.baseCastle.id, back.baseCastle.state, back.baseCastle.defenceLefttime) == (ALADYR[0], 1, 7200)
         assert snap.character.gold - gold == 4950
+        assert snap.character.crystals - crystals == 1600
+        assert pb.CastleYieldMsg.FromString([p.body for p in got if p.code == 109][-1]).crystalsCount == crystals + 1600
         chars = g.server.services.characters
         [mail] = [m for m in await chars.read(lambda uow: uow.mails.by_receiver(g.user_id)) if m.mail_type == 3]
         report = ET.fromstring(mail.contents)
         assert report.find("info").get("result") == "1"  # type: ignore[union-attr]
         assert (report.find("me").get("gold"), report.find("he").get("gold")) == ("4950", "-4950")  # type: ignore[union-attr]
+        assert (report.find("me").get("crystal"), report.find("he").get("crystal")) == ("1600", "0")  # type: ignore[union-attr]
+        stored = await chars.snapshot(g.user_id)
+        assert stored.character.crystals == crystals + 1600
 
         left = snap.arena.attack_left if snap.arena else 0
         g.client.send(5160, pb.MapPhysicAttackMsg(mapId=1, posX=ALADYR[1], posY=ALADYR[2]))

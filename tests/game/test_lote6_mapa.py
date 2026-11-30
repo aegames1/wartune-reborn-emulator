@@ -129,6 +129,8 @@ async def test_ataque_a_castelo_de_jogador_saqueia_e_respeita_a_tregua(
         await _on_map_1(other, 510, 510)
         them = _snap(other)
         them.character.gold = 10_000
+        crystals = _snap(g).character.crystals
+        defender_crystals = them.character.crystals
         now = g.server.services.clock.now()
         truce = buffs.apply(them, buffs.PROTECTION, TOKEN, 1, 60, now)
         assert truce is not None
@@ -145,6 +147,8 @@ async def test_ataque_a_castelo_de_jogador_saqueia_e_respeita_a_tregua(
         report = pb.BattleReportMsg.FromString(next(p for p in got if p.code == 4103).body)
         assert report.battleResult == 1
         assert them.character.gold == 9_000  # 10% do ouro do dono (TODO(inventado) player_castle.loot_pct)
+        assert _snap(g).character.crystals == crystals + 1600
+        assert them.character.crystals == defender_crystals
         assert any(p.code == 148 for p in await other.idle(0.3))  # a carta da defesa
         stored = await g.server.services.characters.snapshot(other.user_id)
         assert stored.character.gold == them.character.gold
