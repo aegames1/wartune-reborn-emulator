@@ -87,7 +87,7 @@ async def test_4470_lista_vazia_depois_da_loja_misteriosa(tmp_path: Path) -> Non
         await g.idle()
         g.client.send(8483, pb.ShopFreshReqMsg(isButton=False))
         got = await g.idle()
-        assert [p.code for p in got] == [4384, 4470] and got[1].body == b""  # 232017 #3056-#3057
+        assert [p.code for p in got] == [4383, 4384, 4470] and got[2].body == b""  # 232017 #3056-#3057
 
 
 async def test_4388_estrela_de_qualidade_4(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
