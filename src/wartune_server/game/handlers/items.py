@@ -13,12 +13,12 @@ from datetime import datetime, timedelta
 from google.protobuf.message import Message
 
 from ...domain import gameday
-from ...domain.models import BagType, EventState, Hero, Item, Pawn, PlayerSnapshot
+from ...domain.models import BagType, EventState, Hero, Item, Pawn, PlayerSnapshot, RelationType
 from ...protocol.messages import wartune_pb2 as pb
 from ...services import cash
 from ...services.ledger import item_entry
 from ...templates.repository import Row
-from .. import bag, buffs, daily, monsters, rewards, rules, space, taxas
+from .. import bag, buffs, daily, monsters, rewards, rules, social, space, taxas
 from .. import events as ev
 from ..builders import login as b
 from ..builders.army import castle_pawns
@@ -293,6 +293,10 @@ async def use_item(s: GameSession, msg: pb.ItemUseMsg) -> None:
     if item is None or row is None or item.is_locked or snap.character.grades < int(row.get("NeedGrades") or 0):
         s.log.info("5006 recusado", pedido=str(msg))
         return
+    if row.get("SonType") == "217":
+        if not await _gift_roses(s, item, row, msg):
+            s.log.info("5006 rose rejected", recipient=msg.friendId, count=msg.count)
+        return
     n = max(1, min(msg.count, item.count))
     uses = {BOX: _open_box, USE: _use_resource, GEM_BOX: _open_gem_box, BLOOD: _use_blood, EFFECT: _use_effect}
     uses[monsters.FOG_SON_TYPE] = _use_divine_light
@@ -301,6 +305,64 @@ async def use_item(s: GameSession, msg: pb.ItemUseMsg) -> None:
     use = uses.get(row.get("SonType", ""))
     if use is None or not await use(s, item, row, n):
         s.log.info("5006 recusado", pedido=str(msg), item=item.template_id, sontype=row.get("SonType"))
+
+
+async def _gift_roses(s: GameSession, item: Item, row: Row, msg: pb.ItemUseMsg) -> bool:
+    """Rose gifts: Property1 charm, Property2 friendship, Property3 public announcement."""
+    snap = s.snapshot
+    assert snap is not None
+    uid, n = msg.friendId, msg.count
+    if uid <= 0 or uid == s.player_id or not 0 < n <= item.count:
+        return False
+    charm = int(row.get("Property1") or 0)
+    friendship = int(row.get("Property2") or 0)
+    public = int(row.get("Property3") or 0)
+    if charm <= 0 or friendship <= 0 or (public and n != 1):
+        return False
+    mine = social.relation_to(s, uid)
+    if mine is None or mine.relation != RelationType.FRIEND:
+        return False
+    theirs = await social.row_of(s.ctx, uid, s.player_id)
+    target = (await social.characters(s.ctx, [uid])).get(uid)
+    if (target is None or target.server_id != snap.character.server_id or
+            theirs is None or theirs.relation != RelationType.FRIEND):
+        return False
+    # Recheck after database reads; a friend may have removed us in the meantime.
+    if (social.relation_to(s, uid) is not mine or mine.relation != RelationType.FRIEND
+            or theirs.relation != RelationType.FRIEND or item not in snap.items
+            or item.is_locked or n > item.count):
+        return False
+    old_count = item.count
+    old_charm, old_mine, old_theirs = target.charm, mine.friend_gp, theirs.friend_gp
+    changed, gone = _consume(snap, item, n)
+    target.charm += charm * n
+    mine.friend_gp += friendship * n
+    theirs.friend_gp += friendship * n
+    try:
+        await s.ctx.characters.save(target, mine, theirs, *changed, delete=tuple(gone))
+    except Exception:
+        item.count = old_count
+        if gone:
+            snap.items.append(item)
+        target.charm, mine.friend_gp, theirs.friend_gp = old_charm, old_mine, old_theirs
+        raise
+    _send_items(s, changed, gone)
+    s.send(165, social.friend_update(s.ctx, uid, mine))
+    alert(s, f"Sent {charm * n} roses to {target.nickname}.")
+    other = s.ctx.online.get(uid)
+    if other is not None:
+        other.send(165, social.friend_update(s.ctx, s.player_id, theirs))
+        other.send(3, pb.PlayerMsg(playerId=uid, charm=target.charm))
+        alert(other, f"{snap.character.nickname} sent you {charm * n} roses!")
+    if public:
+        # Plain system announcement; the exact original petal animation protocol is unverified.
+        note = re.sub(r"[<>]", "", msg.battleId.strip())[:38]
+        text = f"{snap.character.nickname} sent {charm * n} roses to {target.nickname}!"
+        if note:
+            text += f" {note}"
+        for online in s.ctx.online.sessions():
+            online.send(S_CHAT, pb.ChatChannelMsg(channel=12, otherId=-1, userType=1, encodeMsg=text))
+    return True
 
 
 async def _open_box(s: GameSession, box: Item, row: Row, _: int) -> bool:

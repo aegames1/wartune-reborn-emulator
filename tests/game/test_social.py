@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from tests.game.harness import Game, logged_in
-from wartune_server.domain.models import RelationType
+from wartune_server.domain.models import Item, RelationType
 from wartune_server.game.session import GameSession
 from wartune_server.protocol.messages import wartune_pb2 as pb
 
@@ -166,3 +166,42 @@ async def test_friend_messages_match_the_official_fields(tmp_path: Path) -> None
         update = pb.FriendInfoMsg.FromString((await a.until(165))[-1].body)
         assert (update.userId, update.relation, update.relationGrade, update.groupId) == (b.user_id, 1, 1, 2)
         assert not update.HasField("nickName") and not update.HasField("snsInfo")
+
+
+async def test_rose_gifts_online_and_offline(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as a:
+        b = await a.join("bruxa")
+        await _friends(a, b)
+        sender, recipient = _session(a).snapshot, _session(b).snapshot
+        assert sender is not None and recipient is not None
+        roses = [Item(a.user_id, tid, pos=i, count=n) for i, (tid, n) in enumerate(
+            [(2170001, 3), (2170002, 2), (2170003, 1), (2170004, 1)]
+        )]
+        sender.items.extend(roses)
+        await a.server.services.characters.save(*roses)
+        initial = recipient.character.charm
+        total = 0
+        for i, count, amount in [(0, 2, 2), (1, 2, 22), (2, 1, 99)]:
+            a.client.send(5006, pb.ItemUseMsg(pos=i, count=count, bagType=1, friendId=b.user_id))
+            await a.until(165)
+            await b.until(165)
+            total += amount
+            assert recipient.character.charm == initial + total
+            assert sender.relations[0].friend_gp == recipient.relations[0].friend_gp == total
+        assert roses[0].count == 1
+        assert roses[1] not in sender.items and roses[2] not in sender.items
+        for uid, count in [(a.user_id, 1), (0, 1), (b.user_id, 2), (b.user_id, 0)]:
+            a.client.send(5006, pb.ItemUseMsg(pos=0, count=count, bagType=1, friendId=uid))
+            await a.idle()
+            assert roses[0].count == 1
+            assert recipient.character.charm == initial + total
+        session_b = _session(b)
+        b.client.writer.close()
+        await session_b.gone.wait()
+        await a.until(161)
+        a.client.send(5006, pb.ItemUseMsg(pos=3, count=1, bagType=1, friendId=b.user_id))
+        await a.until(165)
+        saved = await a.server.services.characters.snapshot(b.user_id)
+        assert saved.character.charm == initial + total + 999
+        assert saved.relations[0].friend_gp == sender.relations[0].friend_gp == total + 999
+        assert roses[3] not in sender.items
