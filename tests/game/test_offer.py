@@ -20,7 +20,8 @@ def _board(got: list) -> pb.RewardFreshRspMsg:  # type: ignore[type-arg]
     return pb.RewardFreshRspMsg.FromString(next(p for p in reversed(got) if p.code == 4197).body)
 
 
-async def test_offer_board_refresh_accept_and_pass(tmp_path: Path) -> None:
+@pytest.mark.parametrize("is_pass", [False, True])
+async def test_offer_board_refresh_accept_and_pass(tmp_path: Path, is_pass: bool) -> None:
     async with logged_in(tmp_path, novice=19000) as g:
         c = _snap(g).character
         c.grades = 19
@@ -59,15 +60,17 @@ async def test_offer_board_refresh_accept_and_pass(tmp_path: Path) -> None:
         assert info.templateId == board.templateId[1] and not info.isAccept and info.repeatFinish == 1
         assert _board(got).isIsValid[1] == 2
         g.client.send(8288, pb.RewardAddedMsg(rewardId=2))  # uma por vez
-        g.client.send(8291, pb.RewardFinishedReqMsg(templateId=info.templateId, isPass=True))  # sem contrato 2
+        g.client.send(8291, pb.RewardFinishedReqMsg(templateId=info.templateId, isPass=is_pass))  # sem contrato 2
         assert await g.idle() == []
 
         need = {int(r["Id"]): int(r["NeedPoint"]) for r in g.server.services.templates.rows("KingContracts")}
         c.point = need[2]  # o contrato 2 custa NeedPoint do template
         g.client.send(8540, pb.KingContractBuyMsg(ids=[2], friendId=g.user_id))
         await g.until(4434)
+        assert ev.has_contract(_snap(g), offer.PASS_CONTRACT, s.ctx.clock.now())
+        assert not offer._met(s, offer._task(_snap(g), s.ctx.clock.now()))
         gold = c.gold
-        g.client.send(8291, pb.RewardFinishedReqMsg(templateId=info.templateId, isPass=True))
+        g.client.send(8291, pb.RewardFinishedReqMsg(templateId=info.templateId, isPass=is_pass))
         got = await g.until(4196) + await g.until(83)
         done = pb.RewardUpdatedRspMsg.FromString(next(p for p in got if p.code == 4198).body).reward[0]
         assert done.isComplete and done.isAccept and _board(got).isIsValid[1] == 3 and _board(got).rewardTimes == 1

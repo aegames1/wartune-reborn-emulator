@@ -361,7 +361,7 @@ async def offer_remove(s: GameSession, msg: pb.RewardRemovedMsg) -> None:
 
 @router.on(8291)
 async def offer_finish(s: GameSession, msg: pb.RewardFinishedReqMsg) -> None:
-    """Entrega a tarefa com as condições cumpridas (``progress``) ou com ``isPass`` (contrato 2 ativo).
+    """Entrega a tarefa com as condições cumpridas (``progress``) ou com o contrato 2 ativo (Bounty Helper).
 
     Prêmio como o OfferTaskItem mostra: RewardPlayGP/RewardGold x qualidade x nível (qualidade 5 = x6): (visto)
     oficial_20261024-121659-1 #498-#506, tarefa 24 qualidade 5 no nível 19: 18.240 de EXP e 2.280 de ouro. Pacotes:
@@ -379,7 +379,9 @@ async def offer_finish(s: GameSession, msg: pb.RewardFinishedReqMsg) -> None:
         for t, k in ((rewards.EXP, "RewardPlayGP"), (-100, "RewardGold"), (-300, "RewardStrategy"))
         if row and int(row[k])
     ]
-    passed = msg.isPass and ev.has_contract(snap, PASS_CONTRACT, now)
+    # TaskFrameII sends isPass=false for Collect Rewards even when Bounty Helper marks the bounty complete.
+    # Both buttons must honor the active server-side contract, never the client flag alone.
+    passed = ev.has_contract(snap, PASS_CONTRACT, now)
     if row is None or not (passed or _met(s, task)):
         s.log.info("8291 recusado", tarefa=msg.templateId, passe=msg.isPass)
         return
