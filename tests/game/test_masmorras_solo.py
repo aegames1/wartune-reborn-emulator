@@ -7,13 +7,25 @@ from pathlib import Path
 
 import pytest
 
-from tests.game.harness import logged_in
+from tests.game.harness import Game, logged_in
 from tests.game.test_masmorra_1001 import battle, enter, fast_battles  # noqa: F401  (fixture)
 from tests.test_end_to_end import TEMPLATES
 from wartune_server.protocol.messages import wartune_pb2 as pb
 
 pytestmark = pytest.mark.skipif(not TEMPLATES.exists(), reason="precisa de data/templates")
 VERSIONS = Path("src/wartune_server/persistence/migrations/versions")
+
+
+async def flow_battle(g: Game, camp: int):
+    # These tests exercise map progression, not combat balance.
+    s = g.server.online.get(g.user_id)
+    assert s is not None and s.campaign is not None
+    spec = s.campaign.battle(camp)
+    assert spec is not None
+    for unit in spec["soldiers"] + spec["heroes"]:
+        if unit.get("side") == 2:
+            unit.update(hp=1, initHp=1)
+    return await battle(g, camp)
 
 
 @pytest.mark.parametrize(
@@ -30,7 +42,7 @@ async def test_entra_e_luta(tmp_path: Path, campaign: int, first_map: int, fight
         assert {127, 130} <= {p.code for p in got}
         s = g.server.online.get(g.user_id)
         assert s is not None and s.campaign is not None and s.campaign.node(fight) is not None
-        await battle(g, fight)  # vitória (4103 battleResult 1) checada no battle()
+        await flow_battle(g, fight)  # vitória (4103 battleResult 1) checada no battle()
 
 
 async def test_gerada_chega_ao_chefe(tmp_path: Path) -> None:
@@ -41,7 +53,7 @@ async def test_gerada_chega_ao_chefe(tmp_path: Path) -> None:
         assert s is not None and s.campaign is not None
         boss = s.campaign.node(137107)
         assert boss is not None and boss["masterType"] == 41
-        got = await battle(g, 137107)
+        got = await flow_battle(g, 137107)
         assert 135 in {p.code for p in got}
 
 
@@ -79,8 +91,8 @@ async def test_serpent_den_teleporters(tmp_path: Path) -> None:
         s = g.server.online.get(g.user_id)
         assert s is not None and s.campaign is not None
         c = s.campaign
-        await battle(g, 109102)
-        await battle(g, 109103)
+        await flow_battle(g, 109102)
+        await flow_battle(g, 109103)
         for source, target in ((109104, 109105), (109105, 109104), (109104, 109105)):
             a, b = c.node(source), c.node(target)
             assert a is not None and b is not None
@@ -93,6 +105,6 @@ async def test_serpent_den_teleporters(tmp_path: Path) -> None:
             assert s.campaign is c
             assert c.pos == (b["resetX"], b["resetY"])
             assert c.nodes[109102]["state"] == c.nodes[109103]["state"] == 8
-        await battle(g, 109106)
-        got = await battle(g, 109107)
+        await flow_battle(g, 109106)
+        got = await flow_battle(g, 109107)
         assert 135 in {p.code for p in got}
