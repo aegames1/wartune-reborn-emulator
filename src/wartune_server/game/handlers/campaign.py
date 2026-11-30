@@ -73,6 +73,7 @@ S_BUFFERS, S_NODE_STAND, S_FIGHT_MOVIE = 4165, 4208, 4382
 S_FULL_ARMY, S_QUESTS, S_ITEMS = 150, 112, 115
 S_TRIAL_BUY, S_TRIAL_INFO = 4467, 4468  # loja da Spire (U_BUY_TRIAL_RESULT, U_HERO_TRIAL_IFNO)
 S_CONFIRM, S_NOTIFY, S_CARDS, S_REPORT, S_RANK = 29, 126, 135, 137, 4151
+CARD_DISPLAY_DELAY = 6.0  # Let the Flash campaign result animation finish.
 S_STANDPOS, S_FOG_UPDATE, S_TAKE_CARD, S_EXIT = 4126, 19, 26, 22
 
 ENTER, PORTAL_ENTER = 1, 3  # RoomCreatedMsg.createdType
@@ -2251,7 +2252,7 @@ async def _dungeon_end(s: GameSession) -> None:
         card_msg = ParseDict(cards, pb.CampaignCardsMsg())
 
         asyncio.get_running_loop().call_later(
-            6,
+            CARD_DISPLAY_DELAY,
             lambda: _send(s, S_CARDS, card_msg)
             if s.campaign is c and c.finished
             else None,
