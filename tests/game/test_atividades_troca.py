@@ -2,6 +2,8 @@
 de Balens (tipo 1)."""
 
 import json
+
+import pytest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -48,6 +50,8 @@ async def _data(g: Game) -> dict[str, tuple[int, list[tuple[int, int]]]]:
 
 def test_catalogo_do_operador_traz_as_41_do_oficial_como_a_captura() -> None:
     catalog = ev.EventCatalog.load(Path(__file__).parents[2] / "data" / "events.json")
+    if not CAPTURE.is_file():
+        pytest.skip(f"Optional official capture unavailable: {CAPTURE}")
     packets = json.loads(CAPTURE.read_text(encoding="utf-8"))
     official = [
         a
