@@ -20,6 +20,8 @@ def test_period_keys_and_expiry(monkeypatch):
     assert rank_periods.gains(states, now) == {(1, "gp:day"): 10, (1, "gp:week"): 20}
     assert rank_periods.gains(states, now + timedelta(days=1)) == {(1, "gp:week"): 20}
     assert rank_periods.gains(states, now + timedelta(days=7)) == {}
+    states[0].text = f"{day}|5000000000"
+    assert rank_periods.gains(states, now)[1, "gp:day"] == 5_000_000_000
 
 
 async def test_main_boards_track_committed_progress_and_emit_client_xml(tmp_path):
@@ -69,3 +71,13 @@ async def test_personal_and_title_rank_use_the_same_snapshot(tmp_path):
         assert msg.order.fightCapacityOrder == s.title_ranks[titles.POWER] == 1
         assert msg.order.geste_Order == s.title_ranks[titles.HONOR_RANK] == 1
         assert msg.order.charm_Order == s.title_ranks[titles.CHARM_RANK] == 1
+
+
+def test_sylph_power_formula_includes_equipment():
+    from wartune_server.game.handlers.pets import battle_rating
+    from wartune_server.protocol.messages import wartune_pb2 as pb
+
+    info = pb.PetInfoMsg(power=100, powerApti=1000, intel=50, intelApti=1000,
+                         armor=100, armorApti=1000, maxHp=1000, bagAttack=10,
+                         bagMagicattack=20, bagDefence=30, bagMagicdefence=40)
+    assert battle_rating(info) == 700 + 180 + 90 + 180 + 135 + 200 + 100

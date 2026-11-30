@@ -219,7 +219,8 @@ class CharacterService:
             mystery = await uow.by_character(MysteryShop, character_id)
             orders = await uow.orders.by_character(character_id)
             lands = await uow.lands.by_character(character_id)
-            events = await uow.events.by_character(character_id)
+            # Ranking period counters are transaction-owned, not mutable session state.
+            events = [e for e in await uow.events.by_character(character_id) if not e.key.startswith(rank_periods.PREFIX)]
             pawns = await uow.pawns.by_character(character_id)
             stars = await uow.stars.by_character(character_id)
             pets = [p for p in await uow.pets.by_character(character_id) if not p.held]  # à venda: fora da lista

@@ -12,6 +12,7 @@ import asyncio
 import json
 import zlib
 from collections.abc import Callable, Mapping
+from typing import Any
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -43,7 +44,10 @@ GEM_KEY = "gemmaze"  # event_state do tabuleiro (handlers/gemmaze.py)
 GEM_TOP = 100
 
 
-async def challenge_order(characters: CharacterService, guilds: Guilds, server_id: int, clock: Clock) -> bytes:
+async def challenge_order(
+    characters: CharacterService, guilds: Guilds, server_id: int, clock: Clock,
+    *, gp_ranks: Mapping[int, int] | None = None,
+) -> bytes:
     """``<list><item userId nickName job grades fightingCapacity consortiaName IsVip VipType order curRank
     direction/></list>`` como o arquivo do oficial: ``curRank`` é a posição no coliseu e ``order`` a do jogador por EXP
     no servidor (o ``HeroRankFrame`` lê ``order`` como ``gpOrder``). Robôs do coliseu não têm personagem e ficam fora.
@@ -70,11 +74,11 @@ async def challenge_order(characters: CharacterService, guilds: Guilds, server_i
             "nickName": c.nickname or "",
             "job": c.job,
             "grades": c.grades,
-            "fightingCapacity": c.fighting_capacity,
+            "fightingCapacity": guilds.ranking_powers.get(c.id or 0, c.fighting_capacity),
             "consortiaName": _guild_name(guilds, r.character_id),
             "IsVip": str(vip).lower(),
             "VipType": kind,
-            "order": order,
+            "order": gp_ranks.get(c.id or 0, order) if gp_ranks is not None else order,
             "curRank": r.rank,
             "direction": 0,
         }
@@ -166,7 +170,7 @@ async def gem_order(characters: CharacterService, guilds: Guilds, server_id: int
             "GemMazeGrades": game.level,
             "Order": pos,
             "Index": pos,
-            "FightingCapacity": c.fighting_capacity,
+            "FightingCapacity": guilds.ranking_powers.get(c.id or 0, c.fighting_capacity),
             "IsVip": str(vip).lower(),
             "VipType": kind,
         }
@@ -197,7 +201,7 @@ async def fish_order(characters: CharacterService, guilds: Guilds, server_id: in
             "NickName": c.nickname or "",
             "Job": c.job,
             "Grades": c.grades,
-            "FightingCapacity": c.fighting_capacity,
+            "FightingCapacity": guilds.ranking_powers.get(c.id or 0, c.fighting_capacity),
             "ConsortiaName": _guild_name(guilds, cid),
             "IsVip": str(vip).lower(),
             "VipType": kind,
@@ -209,14 +213,17 @@ async def fish_order(characters: CharacterService, guilds: Guilds, server_id: in
     return _xml("".join(rows), "FishScores")
 
 
-async def cross_order(characters: CharacterService, guilds: Guilds, server_id: int, clock: Clock) -> bytes:
+async def cross_order(
+    characters: CharacterService, guilds: Guilds, server_id: int, clock: Clock,
+    *, arena_cfg: Mapping[str, Any] | None = None,
+) -> bytes:
     """``cross/crossscore.xml`` do ``PvpHeroFrame``: ``<list><info createDate/><CrossScoreTotalAdd .../></list>``
     com os atributos do ``SortController.read`` (``orderId``, ``userid``, ``nikcName``, ``weekScore``...); o
     cliente mostra os 20 primeiros. ``weekScore`` = pontos da arena em grupo (``game/arena_grupo.py``).
     shortcut: o período vem do padrão "week" (o loop não tem o game_settings); passar a config se ``reset`` mudar."""
 
     async def query(uow: UnitOfWork) -> tuple[list[tuple[int, int]], list[Character], list[EventState]]:
-        ranked = ag.ranked(await uow.events.by_prefix(server_id, ag.KEY), clock.now(), {})[:HERO_TOP]
+        ranked = ag.ranked(await uow.events.by_prefix(server_id, ag.KEY), clock.now(), arena_cfg or {})[:HERO_TOP]
         chars = await uow.characters.by_ids([c for c, _ in ranked])
         return ranked, chars, await uow.events.by_prefix(server_id, VIP_KEY)
 
@@ -234,7 +241,7 @@ async def cross_order(characters: CharacterService, guilds: Guilds, server_id: i
             "nikcName": c.nickname or "",
             "job": c.job,
             "grades": c.grades,
-            "fightCapaity": c.fighting_capacity,
+            "fightCapaity": guilds.ranking_powers.get(c.id or 0, c.fighting_capacity),
             "ConsortiaName": _guild_name(guilds, cid),
             "IsVip": str(vip).lower(),
             "VipType": kind,
@@ -285,7 +292,7 @@ async def singlepass_order(characters: CharacterService, guilds: Guilds, server_
             "Grades": c.grades,
             "Order": pos,
             "Index": top,
-            "FightingCapacity": c.fighting_capacity,
+            "FightingCapacity": guilds.ranking_powers.get(c.id or 0, c.fighting_capacity),
             "IsVip": str(vip).lower(),
             "VipType": kind,
         }
@@ -333,6 +340,7 @@ def write(folder: Path, name: str, body: bytes) -> None:
 async def run(
     folder: Path, characters: CharacterService, guilds: Guilds, server_id: int, clock: Clock, every: float,
     templates: GameTemplates | None = None, online: OnlinePlayers | None = None,
+    arena_cfg: Mapping[str, Any] | None = None,
 ) -> None:
     """Loop dos rankings (``app.py`` cancela ao desligar). A primeira rodada sai já; um arquivo que falha é
     registrado sem impedir o outro, e a próxima rodada tenta de novo."""
@@ -345,6 +353,8 @@ async def run(
         ("singlepass.xml", singlepass_order),
     )
     while True:
+        gp_ranks: Mapping[int, int] | None = None
+        main_fight_written = False
         if templates is not None:
             from . import leaderboards
 
@@ -354,18 +364,27 @@ async def run(
                 else:
                     snapshot = await leaderboards.current(characters, guilds, server_id, clock, templates, online, force=True)
                     entries, gains, towers = snapshot.entries, snapshot.gains, snapshot.towers
+                    gp_ranks = snapshot.ranks["gp"]
                 for name, body in leaderboards.build(entries, gains, towers, guilds, server_id, clock.now()).items():
                     try:
                         write(folder, name, body)
+                        if name == "fight.xml":
+                            main_fight_written = True
                     except Exception:
                         log.exception("ranking file failed", arquivo=name, pasta=str(folder))
             except Exception:
                 log.exception("main rankings failed", pasta=str(folder))
         for name, build in files:
-            if name == "fight.xml" and templates is not None:
+            if name == "fight.xml" and main_fight_written:
                 continue
             try:
-                write(folder, name, await build(characters, guilds, server_id, clock))
+                if name == "challengeorder.xml":
+                    body = await challenge_order(characters, guilds, server_id, clock, gp_ranks=gp_ranks)
+                elif name == "cross/crossscore.xml":
+                    body = await cross_order(characters, guilds, server_id, clock, arena_cfg=arena_cfg)
+                else:
+                    body = await build(characters, guilds, server_id, clock)
+                write(folder, name, body)
             except Exception:
                 log.exception("ranking falhou", arquivo=name, pasta=str(folder), proxima_em_s=every)
         await asyncio.sleep(every)

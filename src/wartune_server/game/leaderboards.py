@@ -104,6 +104,7 @@ def _details(snap: PlayerSnapshot, templates: GameTemplates, now: datetime) -> t
     }.items():
         attrs[xml] = getattr(info, name)
     attrs["appellId"] = snap.character.appell_id
+    attrs["StoreGrade"] = snap.character.store_grade
     children = []
     for item in snap.items:
         if item.bag_type not in (BagType.HERO, BagType.HONOR) or item.object_id != leader.id or item.expired(now):
@@ -125,7 +126,7 @@ def _details(snap: PlayerSnapshot, templates: GameTemplates, now: datetime) -> t
     for pet in snap.pets:
         if pet.is_fight and not pet.held:
             children.append(_pet_element("PetInfo", pet_row(snap, pet, templates), _pet_equipment(snap, pet)))
-    from .handlers.systems import avatar_msg, mount_info
+    from .handlers.systems import avatar_msg, fight_add_msg, mount_info
 
     if (mount := mount_info(snap, templates)) is not None:
         children.append(_element("MountInfo", dict(
@@ -133,6 +134,11 @@ def _details(snap: PlayerSnapshot, templates: GameTemplates, now: datetime) -> t
             AgilityGrade=mount.agility, SoulScore=avatar_msg(snap, templates, now).soulScore,
             MountTempId=mount.mountTempId,
         )))
+    if (card_add := fight_add_msg(snap, templates)) is not None:
+        for card in card_add.singlefightadd:
+            children.append(_element("PowCardFightInfo", dict(
+                op=card.op, userId=snap.character.id or 0, camptype=card.campType, add=card.add,
+            )))
     for (kind, pos), gems in rules.guard(rules.systems(snap)).items():
         if len(gems) == 3:
             children.append(_element("WatchInfo", dict(
@@ -341,16 +347,22 @@ def build(entries: list[Entry], gains: dict[tuple[int, str], int], towers: list[
         records = []
         for st in towers:
             if st.key == kind.key and st.character_id in by_id and st.text:
-                data = json.loads(st.text)
-                if int(data.get("record", 0)) > 0:
-                    records.append((-int(data["record"]), data.get("record_at", ""), st.character_id))
+                try:
+                    data = json.loads(st.text)
+                    if int(data.get("record", 0)) > 0:
+                        records.append((-int(data["record"]), str(data.get("record_at") or ""), st.character_id))
+                except (ValueError, TypeError, AttributeError):
+                    log.warning("invalid tower ranking record", character_id=st.character_id, key=st.key)
         root = ET.Element("list")
-        for floor, _, cid in sorted(records)[:TOP]:
+        rank, last = 0, None
+        for index, (floor, record_at, cid) in enumerate(sorted(records)[:TOP], 1):
+            if (floor, record_at) != last:
+                rank, last = index, (floor, record_at)
             e = by_id[cid]
             c = e.character
             root.append(_element("item", dict(
                 userId=cid, job=c.job, nickName=c.nickname or "", consortiaName=rankings._guild_name(guilds, cid),
-                towerOrder=maze.position(towers, cid, kind), towerIndex=-floor,
+                towerOrder=rank, towerIndex=-floor,
                 grades=c.grades, fightingCapacity=e.power, IsVip=str(e.vip[0]).lower(), VipType=e.vip[1],
             )))
         files[filename] = _body(root)

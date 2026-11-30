@@ -783,7 +783,7 @@ async def appell_exchange(s: GameSession, msg: pb.AppellExchangeMsg) -> None:
     assert snap is not None
     from . import events  # events importa este módulo
 
-    await events.title_ranks(s)
+    await events.title_ranks(s, force=True)
     listed = events.titles_msg(s)
     earned = {a.appellId for a in listed.appells if a.isGet}
     current = snap.character.appell_id

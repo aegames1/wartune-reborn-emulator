@@ -327,7 +327,7 @@ async def refresh_sylph_titles(s: GameSession, *, notify: bool = False) -> None:
                 push_title_progress(session)
 
 
-async def title_ranks(s: GameSession) -> None:
+async def title_ranks(s: GameSession, *, force: bool = False) -> None:
     """Posições do jogador nos rankings dos títulos (login e lista do 8597): poder geral e da classe (o ``fight.xml``),
     coliseu, arena em grupo (``crossscore``), pesca e labirinto de gemas da semana (``game/rankings.py``)."""
     from .. import arena_grupo as ag
@@ -340,7 +340,7 @@ async def title_ranks(s: GameSession) -> None:
     from .. import leaderboards
 
     board = await leaderboards.current(s.ctx.characters, s.ctx.guilds, server, s.ctx.clock,
-                                       s.ctx.templates, s.ctx.online, player_id=me)
+                                       s.ctx.templates, s.ctx.online, player_id=me, force=force)
     own = board.player(me)
     strong = leaderboards.ordered(board.entries, "power", board.gains)
     job = rules.job_type(snap.character.job)
@@ -355,7 +355,7 @@ async def title_ranks(s: GameSession) -> None:
 
     cross, fish, gems = await s.ctx.characters.read(query)
     gem_ids = [c for c, g in rankings.gem_weeks(gems, now) if g.week > 0]
-    cross_ids = [c for c, _ in ag.ranked(cross, now, {})]
+    cross_ids = [c for c, _ in ag.ranked(cross, now, s.ctx.world.settings.get("arena_party") or {})]
     pos = {
         titles.POWER: own.get("power", 0),
         titles.ARENA_RANK: await s.ctx.characters.arena_rank(me),

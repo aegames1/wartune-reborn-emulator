@@ -23,7 +23,7 @@ Implementação: `src/wartune_server/config.py`.
 | `WARTUNE_GM_SECRET` | vazio | segredo do painel GM do portal (`gm_secret` no `config.php`). Liga o `POST /gm/kick` (cabeçalho `X-GM-Secret`, campo `character_id`), que derruba o jogador e só responde depois que a sessão terminou, para o portal editar o banco sem o servidor desfazer. Também liga o `POST /gm/ban` ([administracao.md](administracao.md)). Vazio: as rotas não existem |
 | `WARTUNE_SOCKET_SESSION_TTL_SECONDS` | `1800` | sessão do login HTTP sem uso por esse tempo expira (renovada a cada uso: registro, novice, 20001) |
 | `WARTUNE_IDLE_TIMEOUT_SECONDS` | `300` | desconecta um socket ocioso |
-| `WARTUNE_RANKING_XML_DIR` | vazio | pasta `xml/` do site do jogo (o `TEMPLATE_PATH` do `config.xml`, ex.: `D:/xampp/htdocs/wartune-reborn/game/xml`). Com ela, o servidor grava o `challengeorder.xml` (ranking "Hero Rankings" do coliseu) e o `fight.xml` (ranking de poder), `game/rankings.py`, ao subir e a cada `WARTUNE_RANKING_SECONDS`. Vazio: o site serve o arquivo do espelho (jogadores do oficial). Com vários servidores no mesmo site, só um deve gravar |
+| `WARTUNE_RANKING_XML_DIR` | vazio | pasta `xml/` do site do jogo (o `TEMPLATE_PATH` do `config.xml`, ex.: `D:/xampp/htdocs/wartune-reborn/game/xml`). Com ela, o servidor grava os rankings principais, de eventos e torres (`game/rankings.py`, `game/leaderboards.py`) ao subir e a cada `WARTUNE_RANKING_SECONDS`. Vazio: o site serve o arquivo do espelho (jogadores do oficial). Com vários servidores no mesmo site, só um deve gravar |
 | `WARTUNE_RANKING_SECONDS` | `3600` | intervalo da gravação do ranking |
 | `WARTUNE_LOG_DIR` | `logs` | |
 | `WARTUNE_LOG_LEVEL` | `INFO` | |
@@ -163,3 +163,5 @@ Disable by deleting that row and restarting. No character records are created.
 ### Rankings
 
 Set `WARTUNE_RANKING_XML_DIR` to the local directory served at the client's `TEMPLATE_PATH` (not a URL). `WARTUNE_RANKING_SECONDS=60` is suitable for a small local server. The emulator writes the main rankings, local cross-server mirrors, and both tower rankings alongside the existing event rankings. Daily/weekly EXP and charm gains are tracked from installation onwards, at 05:00 game time and Monday 05:00 respectively. No historical gains or Warlords winners are invented.
+
+Ranking titles and the personal rank panel use the same cached scores as the main boards. Explicit title requests force a fresh calculation. Cross-server group arena rankings use the configured arena period. Character inspection includes equipped gear, astrals, mounts, Sylphs, card battle additions and battle guard sockets. Historical period totals cannot be reconstructed; they start at zero on installation.

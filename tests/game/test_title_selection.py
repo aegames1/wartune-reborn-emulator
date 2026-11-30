@@ -44,7 +44,7 @@ async def test_appell_exchange(
         log=logger,
     ))
     await shop.appell_exchange(s, pb.AppellExchangeMsg(appellId=requested, look=look))
-    refresh.assert_awaited_once_with(s)
+    refresh.assert_awaited_once_with(s, force=True)
     assert character.appell_id == expected
     assert logger.info.called == refused
     assert save.await_count == int(current != expected)

@@ -172,8 +172,9 @@ class GameServerApp:
                         s.ranking_seconds,
                         self.services.templates,
                         self.online,
+                        self.services.world.settings.get("arena_party") or {},
                     ),
-                    name="ranking-coliseu",
+                    name="rankings",
                 )
             await stop.wait()
         finally:

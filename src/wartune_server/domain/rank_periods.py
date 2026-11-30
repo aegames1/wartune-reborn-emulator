@@ -6,12 +6,17 @@ from .models import Character, EventState
 from .repositories import UnitOfWork
 
 PREFIX = "leaderboard:"
-METRICS = ("gp", "charm")
+MAX_INT = 2**31 - 1  # event_states.value is a SQL Integer; large EXP totals use text
 
 
 def periods(now: datetime) -> tuple[str, str]:
     day = gameday.game_day(now)
     return day.isoformat(), (day - timedelta(days=day.weekday())).isoformat()
+
+
+def _read(state: EventState, marker: str) -> int:
+    stored, sep, overflow = state.text.partition("|")
+    return (int(overflow) if sep else state.value) if stored == marker else 0
 
 
 async def record(uow: UnitOfWork, before: Character, after: Character, now: datetime) -> None:
@@ -27,9 +32,9 @@ async def record(uow: UnitOfWork, before: Character, after: Character, now: date
             state = states.get(key)
             if state is None:
                 state = EventState(after.id, key, now)
-            if state.text != marker:
-                state.text, state.value = marker, 0
-            state.value += gain
+            total = _read(state, marker) + gain
+            state.value = min(total, MAX_INT)
+            state.text = f"{marker}|{total}" if total > MAX_INT else marker
             state.updated_at = now
             await uow.save(state)
 
@@ -37,11 +42,11 @@ async def record(uow: UnitOfWork, before: Character, after: Character, now: date
 def gains(states: list[EventState], now: datetime) -> dict[tuple[int, str], int]:
     day, week = periods(now)
     markers = {"day": day, "week": week}
-    out = {}
+    out: dict[tuple[int, str], int] = {}
     for state in states:
         if state.key.startswith(PREFIX):
             key = state.key.removeprefix(PREFIX)
             window = key.split(":")[-1]
-            if state.text == markers.get(window):
-                out[state.character_id, key] = max(0, state.value)
+            if window in markers and state.text.partition("|")[0] == markers[window]:
+                out[state.character_id, key] = max(0, _read(state, markers[window]))
     return out
