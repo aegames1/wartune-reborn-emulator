@@ -19,6 +19,7 @@ XML = b"""<root>
   <AppellInfo TemplateId="1013" Job="0" CondtionType="39" Para="500" Skills="8104" Buffs=""/>
   <AppellInfo TemplateId="1014" Job="0" CondtionType="39" Para="501" Skills="8104" Buffs=""/>
 </AppellInfos>
+<SkillTempInfos><SkillTempInfo TemplateId="8104" TemplateName="Existing bonus"/></SkillTempInfos>
 <SkillPropertyTempInfos><SkillPropertyTempInfo TemplateId="8104" Attack="100" MagicAttack="100" Live="1000"/></SkillPropertyTempInfos>
 </root>"""
 
@@ -39,6 +40,21 @@ def test_overlay_matches_client_and_is_idempotent() -> None:
     client = GameTemplates.parse(before)
     assert client.rows("AppellInfos") == tpl.rows("AppellInfos")
     assert client.rows("SkillPropertyTempInfos") == tpl.rows("SkillPropertyTempInfos")
+    assert client.rows("SkillTempInfos") == tpl.rows("SkillTempInfos")
+    assert tpl.get("SkillTempInfos", PROPERTY_BASE + 1)["TemplateName"] == "PATK +220, MATK +220"
+    assert tpl.get("SkillTempInfos", PROPERTY_BASE + 8)["TemplateName"] == "HP +120"
+    assert tpl.get("SkillTempInfos", 8104)["TemplateName"] == "Existing bonus"
+    assert tpl.with_historical_titles().rows("SkillTempInfos") == tpl.rows("SkillTempInfos")
+    # A client export from the first version already has the property rows
+    # but not the corresponding display rows.
+    legacy = ET.fromstring(before)
+    skills = legacy.find("SkillTempInfos")
+    assert skills is not None
+    for node in list(skills):
+        if int(node.attrib["TemplateId"]) >= PROPERTY_BASE:
+            skills.remove(node)
+    restore_xml(legacy)
+    assert ET.tostring(legacy) == before
 
 
 def test_stacks_with_rank_and_two_titles_sharing_a_skill() -> None:

@@ -103,7 +103,7 @@ class GameTemplates:
 
     def with_historical_titles(self) -> GameTemplates:
         """Apply the server/client shared achievement title overlay to a copy."""
-        from .title_bonuses import restored_rows
+        from .title_bonuses import restored_rows, restored_skill_names
 
         if not self.rows("AppellInfos") or not self.rows("SkillPropertyTempInfos"):
             return self
@@ -111,6 +111,8 @@ class GameTemplates:
         categories = dict(self._categories)
         categories["AppellInfos"] = [MappingProxyType(row) for row in titles]
         categories["SkillPropertyTempInfos"] = [MappingProxyType(row) for row in props]
+        skills = restored_skill_names(titles, self.rows("SkillTempInfos"))
+        categories["SkillTempInfos"] = [MappingProxyType(row) for row in skills]
         return GameTemplates(categories, self._nested)
 
     @property

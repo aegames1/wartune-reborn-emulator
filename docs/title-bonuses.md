@@ -34,3 +34,12 @@ expiry and loss of ranking eligibility remove their stat contributions.
 - Sylph Arena: rebuild weekly points from saved attack logs, applying the existing zero floor after each result. The ISO week follows the arena's existing UTC week convention; ties are resolved by character ID. Zero-point players do not rank. Titles use the current week's top three; the existing cumulative arena board and reward rules are not changed. Offline rank holders are updated and stale-week titles contribute no stats.
 
 Wilds eligibility and shared Altar credit are reconstruction choices, not verified against original server captures. No database migration or client changes are needed beyond the title bonus installation above.
+
+## Displaying bonuses
+
+Hover the gold helmet icon in the title window for cumulative bonuses. The
+individual title property text comes from `SkillTempInfos.TemplateName`, while
+the cumulative tooltip reads `SkillPropertyTempInfos`. Both rows are now
+included in the overlay/export. If the property section is absent entirely,
+check that the client downloads the exported `xml/tempinfos.xml` from its
+actual `TEMPLATE_PATH`, not an old mirror or cached response.

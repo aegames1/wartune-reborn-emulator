@@ -73,6 +73,47 @@ def restored_rows(
     return out, skills
 
 
+DISPLAY_NAMES = {
+    "Attack": "PATK", "MagicAttack": "MATK", "Defence": "PDEF",
+    "MagicDefence": "MDEF", "Live": "HP", "ForceHit": "Crit", "Parry": "Block",
+}
+# Match the original passive title SkillTempInfo (e.g. 8100). AppellFrame
+# reads TemplateName here, not in SkillPropertyTempInfos.
+PASSIVE_SKILL = {
+    "Icons": "", "MasterType": "0", "SonType": "0", "Grades": "1",
+    "PreTemplateId": "", "NextTemplateId": "0", "NeedPlayerGrade": "0",
+    "Index": "0", "UseWay": "2", "AppearTime": "1", "AcceptObject": "4",
+    "ActionId": "0", "Cost": "0", "QTETime": "0", "Parameter1": "0",
+    "Parameter2": "0", "Parameter3": "0", "Priority": "0", "BufferIds": "",
+    "ProperType": "0", "CountWay": "0", "CoolDown": "0", "Description": "",
+    "IsUseOnDead": "0", "AppearCD": "0", "OwnRequirements": "",
+}
+
+
+def restored_skill_names(
+    titles: Sequence[Mapping[str, str]], skills: Sequence[Mapping[str, str]],
+) -> list[dict[str, str]]:
+    """Add UI display rows for our synthetic passive title skill IDs."""
+    out = [dict(row) for row in skills]
+    by_id = {row["TemplateId"]: row for row in out}
+    for row in titles:
+        tid = row["TemplateId"]
+        if tid not in HISTORICAL:
+            continue
+        pid = str(PROPERTY_BASE + int(tid))
+        if row.get("Skills") != pid:
+            continue
+        name = ", ".join(f"{DISPLAY_NAMES[field]} +{value}" for field, value in HISTORICAL[tid].items())
+        skill = {"TemplateId": pid, "TemplateName": name, **PASSIVE_SKILL}
+        if pid in by_id:
+            if by_id[pid] != skill:
+                raise ValueError(f"Historical title display skill collision: {pid}")
+        else:
+            out.append(skill)
+            by_id[pid] = skill
+    return out
+
+
 def restore_xml(root: ET.Element) -> None:
     """Apply the same overlay to the client-facing template export in place."""
     titles = root.find("AppellInfos")
@@ -84,3 +125,9 @@ def restore_xml(root: ET.Element) -> None:
         node.attrib.update(attrs)
     for attrs in new_props[len(props):]:
         ET.SubElement(props, "SkillPropertyTempInfo", attrs)
+    skills = root.find("SkillTempInfos")
+    if skills is None:
+        skills = ET.SubElement(root, "SkillTempInfos")
+    new_skills = restored_skill_names(new_titles, [node.attrib for node in skills])
+    for attrs in new_skills[len(skills):]:
+        ET.SubElement(skills, "SkillTempInfo", attrs)
