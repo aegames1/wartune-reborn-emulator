@@ -399,6 +399,7 @@ def dump() -> list[dict[str, Any]]:
 
 
 def load(rows: list[dict[str, Any]]) -> None:
+    _weddings.clear()
     for r in rows:
         w = Wedding(**(r | {"started": datetime.fromisoformat(r["started"]),
                             "points": {int(k): v for k, v in r.get("points", {}).items()}}))  # fmt: skip
