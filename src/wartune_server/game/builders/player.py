@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from ...domain import gameday
 from ...domain.models import Item, PlayerSnapshot, Quest
 from ...protocol.messages import wartune_pb2 as pb
 from ...templates.repository import GameTemplates
@@ -20,11 +21,11 @@ def quest_info(q: Quest) -> pb.QuestInfo:
         condition_2=q.progress_2,
         condition_3=q.progress_3,
         condition_4=q.progress_4,
-        completedDate=fmt_time(q.completed_at) if q.completed_at else NEVER,
+        completedDate=fmt_time(gameday.local(q.completed_at)) if q.completed_at else NEVER,
         repeatFinish=1,
         isAccept=not q.completed,
         isSelect=True,
-        addDate=fmt_time(q.added_at),
+        addDate=fmt_time(gameday.local(q.added_at)),
     )
 
 
