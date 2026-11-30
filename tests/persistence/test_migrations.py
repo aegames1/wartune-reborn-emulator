@@ -6,13 +6,13 @@ from alembic.migration import MigrationContext
 from sqlalchemy import text
 
 from wartune_server.persistence.database import BASELINE, Database, _alembic
-from wartune_server.persistence.schema import metadata
+from wartune_server.persistence.schema import include_schema_object, metadata
 
 
 async def test_migrations_match_schema(database: Database) -> None:
     """Mudou ``schema.py``? Rode ``wartune-server db revision "<o quê>"``."""
     async with database.engine.connect() as conn:
-        diff = await conn.run_sync(lambda c: compare_metadata(MigrationContext.configure(c), metadata))
+        diff = await conn.run_sync(lambda c: compare_metadata(MigrationContext.configure(c, opts={"include_object": include_schema_object}), metadata))
     assert diff == []
 
 
