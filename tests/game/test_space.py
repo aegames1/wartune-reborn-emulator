@@ -2,7 +2,9 @@ import asyncio
 from pathlib import Path
 
 from tests.game.harness import logged_in
-from wartune_server.domain.models import Item
+from tests.test_end_to_end import FakeFlashClient
+from wartune_server.domain.models import BagType, Item
+from wartune_server.game import space
 from wartune_server.protocol import Packet
 from wartune_server.protocol.messages import wartune_pb2 as pb
 
@@ -175,3 +177,74 @@ async def test_space_nodes_and_pet_island(tmp_path: Path) -> None:
 
         c.send(8689, pb.SimplePropertyMsg())
         assert _of(await b.idle(), 4607) != []
+
+async def test_sky_city_login_preserves_fashion_and_visibility(tmp_path: Path, monkeypatch) -> None:
+    async with logged_in(tmp_path, novice=33000) as a:
+        b = await a.join("bruxa")
+        await a.idle()
+        await b.idle()
+        session = a.server.online.get(a.user_id)
+        assert session is not None and session.snapshot is not None and session.snapshot.leader is not None
+        snap = session.snapshot
+        leader = snap.leader
+        items = [
+            Item(a.user_id, tid, bag_type=BagType.HERO, object_id=leader.id, pos=pos)
+            for pos, tid in ((8, 1100101), (9, 1110101), (10, 1120101), (11, 1090101))
+        ]
+        snap.items.extend(items)
+        await a.server.services.characters.save(*items)
+        templates = a.server.services.templates
+        expected = tuple(templates.get("ItemTempInfos", i.template_id)["Avata"] for i in items)
+        assert all(expected)
+
+        def check_appearance(msg, hidden: bool) -> None:
+            assert (msg.hat, msg.fashionArm, msg.fashionCloth, msg.wing) == expected
+            assert msg.hide == hidden
+
+        # The harness consumes the initial login packets. Capture the actual
+        # socket responses before they are discarded by connect().
+        login_packets: list[Packet] = []
+        original_until = FakeFlashClient.until
+
+        async def capture_until(client, code):
+            packets = await original_until(client, code)
+            if code == 4776:
+                login_packets.extend(packets)
+            return packets
+
+        monkeypatch.setattr(FakeFlashClient, "until", capture_until)
+        for hidden in (False, True):
+            session = a.server.online.get(a.user_id)
+            assert session is not None and session.snapshot is not None and session.snapshot.leader is not None
+            session.snapshot.leader.hide_fashion = hidden
+            await a.server.services.characters.save(session.snapshot.leader)
+            login_packets.clear()
+            a = await a.connect()
+
+            [created] = [pb.RoomEnterMsg.FromString(x) for x in _of(login_packets, 4595)]
+            check_appearance(created.player[0], hidden)
+            [look] = [pb.HeroEquUpdatedMsg.FromString(x) for x in _of(login_packets, 149)]
+            check_appearance(look, hidden)
+
+            # Other players receive a member packet followed by an appearance
+            # update. Neither may clear clothing or reset the saved hide flag.
+            got = await b.idle()
+            [present] = [pb.RoomEnterMsg.FromString(x) for x in _of(got, 4597)]
+            assert present.player[0].playerId == a.user_id
+            check_appearance(present.player[0], hidden)
+            [look] = [pb.HeroEquUpdatedMsg.FromString(x) for x in _of(got, 149)]
+            assert look.playerId == a.user_id
+            check_appearance(look, hidden)
+
+            await a.idle()
+            a.client.send(8688, pb.SimplePropertyMsg(param1=10000))
+            got = await a.idle()
+            for code in (4595, 4606):
+                [back] = [pb.RoomEnterMsg.FromString(x) for x in _of(got, code)]
+                check_appearance(back.player[0], hidden)
+
+            session = a.server.online.get(a.user_id)
+            assert session is not None
+            space.refresh_look(session)
+            [look] = [pb.HeroEquUpdatedMsg.FromString(x) for x in _of(await b.idle(), 149)]
+            check_appearance(look, hidden)

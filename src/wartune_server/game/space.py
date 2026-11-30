@@ -46,6 +46,12 @@ def room_player(
             templateId=leader.template_id,
             arm=rules.arm_avatar(snap, templates),
             cloth=cloth,
+            wing=rules.avatar(snap, templates, rules.WING),
+            hat=rules.avatar(snap, templates, rules.HAT),
+            fashionArm=rules.avatar(snap, templates, rules.FASHION_ARM),
+            fashionCloth=rules.avatar(snap, templates, rules.FASHION_CLOTH),
+            hide=leader.hide_fashion,
+            appellid=c.appell_id,
             armyId=c.id,
             fightingCapacity=rules.leader_stats(snap, templates, now).fighting_capacity,
             curPosX=pos[0],
@@ -156,16 +162,9 @@ def refresh_look(s: GameSession) -> None:
 
 def _look(s: GameSession) -> pb.HeroEquUpdatedMsg:
     assert s.snapshot is not None
-    snap, templates = s.snapshot, s.ctx.templates
-    return b.complete(
-        pb.HeroEquUpdatedMsg(
-            playerId=s.player_id,
-            armStr=rules.arm_avatar(snap, templates),
-            clothStr=rules.cloth_avatar(snap, templates),
-            hide=False,
-            appellId=0,
-        )
-    )
+    from .handlers.fashion import appearance  # local import avoids the handler/space import cycle
+
+    return b.complete(appearance(s, s.snapshot))
 
 
 def leave(s: GameSession) -> None:
