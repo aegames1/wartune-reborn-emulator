@@ -68,6 +68,7 @@ async def test_premio_dos_pontos_cruzados(tmp_path: Path) -> None:
         assert pb.ChallengeRankRewardMsg.FromString((await a.until(4482))[-1].body).param3 == 0  # sem pontos
 
         snap, now = _snap(a), datetime.now(UTC)
+        snap.character.grades = 30
         st = ev.state(snap, ag.KEY, now)
         st.value, st.text = 1200, ag.period(now, {})
         await a.server.services.characters.save(st)
