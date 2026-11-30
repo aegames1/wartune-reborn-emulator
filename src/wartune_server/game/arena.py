@@ -153,12 +153,22 @@ def period(now: datetime) -> tuple[str, int]:
 
 
 def rank_reward(rank: int) -> tuple[int, int]:
-    """(ouro, Daru) da posição; (0, 0) fora do ranking."""
-    for tier in rewards()["rank_rewards"]:
-        first, last = tier["ranks"]
-        if rank > 0 and first <= rank <= last:
-            return int(tier["gold"]), int(tier["strategy"])
-    return 0, 0
+    """Ouro e Daru iguais: ColosseumSelfView.getTakeCount (SWF 13)."""
+    if rank <= 0:
+        return 0, 0
+    if rank == 1:
+        amount = 800_000
+    elif rank == 2:
+        amount = 600_000
+    elif rank <= 4:
+        amount = 600_000 - (rank - 2) * 100_000
+    elif rank <= 11:
+        amount = 400_000 - (rank - 4) * 10_000
+    elif rank <= 51:
+        amount = 330_000 - (rank - 11) * 5_000
+    else:
+        amount = max(1_000, 130_000 - (rank - 51) * 100)
+    return amount, amount
 
 
 def can_claim(arena: Arena, rank: int, now: datetime) -> bool:

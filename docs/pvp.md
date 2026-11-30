@@ -66,9 +66,12 @@ pets é automática e manda o 4361 aos 60 s.
 - **Reset diário:** 4202 `DataResetMsg`.
 - **Histórico:** `ChallengeInfoMsg.challengeLog[]`.
 
-**Lacunas:** não há tabela de recompensa por posição no tempinfos (o servidor usa
-`data/colosseum_rewards.json`), e a regra de troca de posição no ranking não foi observada (o
-servidor troca as duas posições).
+**Recompensa por posição:** não há tabela no tempinfos, mas o cliente calcula ouro e Daru
+com a mesma função `ColosseumSelfView.getTakeCount` (SWF 13). O servidor reproduz essa fórmula
+em `game/arena.py`: 800 mil para o 1º, 600 mil para o 2º, redução de 100 mil por posição
+até o 4º, de 10 mil até o 11º, de 5 mil até o 51º e de 100 a partir daí, com mínimo de
+1.000 para jogadores classificados. Fora do ranking não há prêmio. A regra de troca de
+posição no ranking não foi observada (o servidor troca as duas posições).
 
 ## Torneio de fadas (battleType 35)
 
@@ -189,7 +192,7 @@ Fontes: *(visto)* captura e índice; *(cliente)* arquivo do cliente decompilado 
 | 8256 `{type:0}` | 4169: `curRank`, `challengeCount` (usadas), `lastWinCount`, 4 oponentes, `avater` (do líder: arma, armadura e a moda: asa, arma, roupa, chapéu; com a moda escondida, só arma e armadura), `challengeLog` (10), `leftDay`, `totalCount 10`, `totalBuyCount 10`. Fora do ranking: 4 robôs. No ranking: jogadores acima, espaçados (`rank // 30`); o 1º vê os de baixo; faltando, robôs. A lista fica na sessão: só ela pode ser desafiada. A janela só abre quando o 4169 chega. Com `noviceProcess <= 30000` (tutorial) não responde nada, como o cliente que nem abre a tela. | *(visto)* só turco: meydan_okuma #3, #46; *(cliente)* `ColosseumControler.as` |
 | 8253 `{tarUserId, payType}` | Recusa (só 4176) se ainda no tutorial (`noviceProcess <= 30000`), fora da lista, em espera, em batalha ou sem tentativas. Da 11ª à 20ª cobra `min((compradas+1)*2, 10)` diamantes (`payType 0` usa o vinculado primeiro, `1` só diamante). Gasta a tentativa e grava **antes** da luta (cair não devolve). 140 `state 2`, 112 das missões "Challenge" (condição 35, Para1 1: 2, 4 e 188), 4152 (leed 19), 157 `battleType 16, mapTempId 992`, herói inimigo `type 2, userId 0, heroId 1300000000`. No fim: 3, 4103 `{battleScene 7, gpBonus}`, 83 EXP, 140 `state 0`, 4176 `{leftTime 600}` (a espera conta do fim), e um item sorteado de `game_settings.arena_challenge_items` (0072: VIP Token x1 no inglês, Lvl. 3 Luck Stone x1 no turco) com 115, 111 e 83 "Received: VIP Token x1". Sem 150. | *(visto)* oficial_20261023-215937-1 #1129-#1133, #1163-#1181; só turco: meydan_okuma #6, #26-#29; *(cliente)* `ColosseumModel.buyCountNeedPay`. TODO(inventado): o resto do conjunto, pesos iguais, só vitória e 1 por dia |
 | 8265 `PayTypeMsg` | Zera a espera (type 0 coliseu, 1 torneio) por `ceil(s/60)*5` diamantes (`payType 2` aceita vinculado); 3 e 4176. Com VIP (`vipCoolPrivilege`) é grátis e sai só o 4176: o cliente nem abre o quadro do custo. | *(cliente)* `QueueBar.as`, `SocketSendManager.sendCoolColosseun`, `ColosseumFrame`, `PetChallengeCDView` |
-| 8329 | Recompensa da posição, uma por período de `period_days`: ouro e Daru de `data/colosseum_rewards.json`. 4243 `{isTake false, param1 posição, param2 ouro, param3 Daru, param4 dias}`. | *(cliente)* `TopToolsBar.as`; tabela *(dedução)* |
+| 8329 | Recompensa da posição, uma por período de `period_days` (`data/colosseum_rewards.json`): ouro e Daru iguais pela fórmula de `ColosseumSelfView.getTakeCount` (`game/arena.py`). 4243 `{isTake false, param1 posição, param2 ouro, param3 Daru, param4 dias}`. | *(cliente)* `TopToolsBar.as`, `ColosseumSelfView.as` |
 | 5021 | `type 1`: tentativa do torneio por `Jion_pet_challenge` de ouro (até 10/dia, *dedução*), 109 e 4176. Outros tipos (2 = chegada dos deuses) não são daqui: registrado. O coliseu compra pelo 8253. | *(cliente)* `PetChallengeController.buyChallengeCount` |
 | 8635 `QuestInfo` | Lutar contra a própria cópia é ação de missão com condição 92, que não existe no tempinfos: recusado com log. | *(cliente)* `TaskFrameII.as` |
 | 8590 | 4482 `{isTake false}` ("sem direito"): não há arena entre servidores. | *(cliente)* `TopToolsBar.as` |

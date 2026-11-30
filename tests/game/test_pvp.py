@@ -135,12 +135,16 @@ async def test_colosseum_against_a_robot_enters_the_ranking(tmp_path: Path, monk
         assert [(e.delta_point, e.balance_point, e.reason) for e in ledger] == [(-50, 10, "arena_cool")]  # só o pago
 
         # recompensa da posição 1, uma vez por período
+        gold, daru = snap.character.gold, snap.character.strategy
         g.client.send(8329)
         taken = body(await g.until(4243), 4243, pb.ChallengeRankRewardMsg)
-        assert (taken.param1, taken.param2, taken.param3) == (1, 300000, 3000)
+        assert (taken.param1, taken.param2, taken.param3) == (1, 800_000, 800_000)
+        assert taken.param4 == A.period(session.ctx.clock.now())[1]
+        assert (snap.character.gold, snap.character.strategy) == (gold + 800_000, daru + 800_000)
         g.client.send(8329)
         again = body(await g.until(4243), 4243, pb.ChallengeRankRewardMsg)
-        assert (again.param1, again.param2) == (1, 0)
+        assert (again.param1, again.param2, again.param3) == (1, 0, 0)
+        assert (snap.character.gold, snap.character.strategy) == (gold + 800_000, daru + 800_000)
 
 
 async def test_colosseum_start_counts_quest_35_before_the_battle(tmp_path: Path) -> None:
@@ -464,8 +468,37 @@ async def test_login_sends_challenge_state(tmp_path: Path) -> None:
         assert body(got, 4244, pb.ChallengeRankRewardMsg).isTake is False  # fora do ranking
 
 
+@pytest.mark.parametrize(
+    ("rank", "amount"),
+    [
+        (-1, 0),
+        (0, 0),
+        (1, 800_000),
+        (2, 600_000),
+        (3, 500_000),
+        (4, 400_000),
+        (5, 390_000),
+        (10, 340_000),
+        (11, 330_000),
+        (12, 325_000),
+        (25, 260_000),
+        (50, 135_000),
+        (51, 130_000),
+        (52, 129_900),
+        (100, 125_100),
+        (500, 85_100),
+        (1000, 35_100),
+        (1340, 1_100),
+        (1341, 1_000),
+        (1342, 1_000),
+        (1_000_001, 1_000),
+    ],
+)
+def test_rank_reward_matches_client(rank: int, amount: int) -> None:
+    assert A.rank_reward(rank) == (amount, amount)
+
+
 def test_rank_rewards_and_costs() -> None:
-    assert A.rank_reward(1) == (300000, 3000) and A.rank_reward(0) == (0, 0)
     assert [A.buy_cost(n) for n in range(6)] == [2, 4, 6, 8, 10, 10]
     assert A.cool_cost(600) == 50 and A.cool_cost(61) == 10
     assert A.Robot(A.ROBOT_BASE + 7, 13).name == A.Robot(A.ROBOT_BASE + 7, 40).name
