@@ -457,13 +457,23 @@ def quest_event(snap: PlayerSnapshot, templates: GameTemplates, kind: int, para1
     """Avança, em cada missão aberta, cada linha de QuestCondictionInfos com CondictionType ``kind`` e Para1
     que casa (0 = qualquer; em ``EXACT_PARA1`` tem que ser igual; em ``MIN_CONDITIONS`` o ``para1`` (grau
     atingido) tem que passar do Para1). A linha N grava no contador condition_N. Tipos de contagem somam
-    ``value``; os de nível (``LEVEL_CONDITIONS``) e de grau guardam o maior."""
+    ``value``; os de nível (``LEVEL_CONDITIONS``) e de grau guardam o maior.
+    Pawn kills also match SonType (quest 510 targets family 2130, not individual undead templates)."""
+    family = None
+    if kind == PAWN_KILL_CONDITION:
+        pawn = templates.get("PawnTempInfos", para1) or {}
+        family = int(pawn.get("SonType") or 0) or None
     changed = []
     for q in snap.quests:
         if q.completed:
             continue
         for k, cond in enumerate(conditions(templates, q.template_id)):
-            if int(cond["CondictionType"]) != kind or not _para1_ok(kind, cond["Para1"], para1):
+            if int(cond["CondictionType"]) != kind:
+                continue
+            if not (
+                _para1_ok(kind, cond["Para1"], para1)
+                or (family is not None and _para1_ok(kind, cond["Para1"], family))
+            ):
                 continue
             old = progress_of(q, k)
             new = max(old, value) if kind in LEVEL_CONDITIONS | MIN_CONDITIONS else old + value
@@ -509,7 +519,7 @@ SEMINARY_CONDITION = 57  # bênção do seminário (8489)
 CAMPAIGN_CONDITION = 14  # passar a campanha Para1 (CampaignId, ex. 70 -> 1001); (visto) inglês #1098 -> #1103
 # (visto) tempinfos: a 80 pede o chefe 1011 ('Wulfgar') na campanha 1001 (Para3); (visto) inglês #1513: o 112 do chefe
 HERO_KILL_CONDITION = 26  # matar o chefe Para1 (GameHeroTemp); Para3 = campanha
-# (dedução) 25 conta os soldados do lado 2 da batalha vencida pelo tempId; nenhuma missão de 25 aponta para a 1001
+# 25 counts defeated enemy pawns by TemplateId or SonType (quest 510 uses family 2130).
 PAWN_KILL_CONDITION = 25  # matar Para2 soldados do tipo Para1 (PawnTempInfos) numa campanha
 SOLO_CONDITION = 31  # passar cena com Para1 jogadores (Campaigns.Capacity); (visto) tempinfos: 313 = 1, 371 = 2
 # Os de nível guardam o maior valor: evoluir tropa até Para2 (10) e os que o cliente confere pelo estado
