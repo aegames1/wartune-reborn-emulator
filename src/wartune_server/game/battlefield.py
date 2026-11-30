@@ -67,6 +67,8 @@ def in_base(team: int, pos: tuple[int, int]) -> bool:
 
 # mina (visto #1923-#2312): o carrinho sai no nó 3, a coleta é o nó 6 e o minério é o nó 9
 CART_NODE, PICK_NODE, ORE_NODE = 3, 6, 9
+# MineralUIMediator exposes a collection button on sonType 2351 (ORE_NODE).
+MINE_COLLECT_NODES = frozenset((PICK_NODE, ORE_NODE))
 CART_BODY = (
     "Get Minecart| If you want to collect Amethyst, you'll need to bring a minecart! "
     "A higher level minecart will yield "

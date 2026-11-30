@@ -585,7 +585,7 @@ async def arrive(s: GameSession, camp: int, node: dict[str, Any]) -> None:
         n = camp - bf.MINE * 100
         if n == bf.CART_NODE:  # o texto: fora das 19:30-20:00 o carrinho é o comum (``bf.CART_NORMAL``)
             s.send(S_CONFIRM, pb.CampaignConfirmMsg(title="", body=CART_BODY, mapId=bf.MINE, nodeId=camp, type=5))
-        elif n == bf.PICK_NODE and s.player_id in s.ctx.warfields.carts:
+        elif n in bf.MINE_COLLECT_NODES and s.player_id in s.ctx.warfields.carts:
             s.send(S_MOVIE, pb.PlayerMovieMsg(movieTargetType=0, targetId=int(node["nodeId"]),
                                               movieType="COLLECTION", delay=0))  # fmt: skip
         return
@@ -635,7 +635,7 @@ async def callback(s: GameSession, msg: pb.CallBackReqMsg) -> None:
     if c.warfield == bf.MINE:
         n = camp - bf.MINE * 100
         cart = s.ctx.warfields.carts.get(s.player_id)
-        if n != bf.PICK_NODE or cart is None:
+        if n not in bf.MINE_COLLECT_NODES or cart is None:
             return
         cart.picks += 1
         s.send(S_MINE, _mine_msg(s))

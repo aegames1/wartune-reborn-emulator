@@ -165,10 +165,18 @@ async def test_8633_mina_com_carrinho_e_coleta(tmp_path: Path) -> None:
         assert _texts(await g.idle()) == [warfield.CART_GOT]
         g.client.send(5033, pb.CampaignReqMsg(paraInt1=dialog.mapId, paraInt2=dialog.nodeId, paraBool1=True))
         assert _texts(await g.idle()) == [warfield.CART_HAS]
-        g.client.send(5125, pb.CampaignReqMsg(paraInt1=3000006, paraBool1=True))  # coleta
-        assert 143 in _codes(await g.idle())
-        g.client.send(5032, pb.CallBackReqMsg(mapId=bf.MINE, nodeId=3000006, cmd=2))
-        assert _texts(await g.idle()) == ["Collection complete. (4 / 5) collections remaining."]
+        # The visible deposit (2351) and the existing pile both use the collection action.
+        ore = next(n for n in nodes.node if n.sonType == 2351)
+        assert ore.nodeId == 3000009
+        for picks, node_id in enumerate((ore.nodeId, 3000006), start=1):
+            g.client.send(5125, pb.CampaignReqMsg(paraInt1=node_id, paraBool1=True))
+            movie = _body(await g.idle(), 143, pb.PlayerMovieMsg)
+            assert (movie.movieTargetType, movie.targetId, movie.movieType) == (0, node_id, "COLLECTION")
+            g.client.send(5032, pb.CallBackReqMsg(mapId=bf.MINE, nodeId=node_id, cmd=2))
+            got = await g.idle()
+            car = _body(got, 4548, pb.TramcarInfoMsg).carInfo[0]
+            assert (car.pickCount, car.minerals) == (picks, picks * 20)
+            assert _texts(got) == [f"Collection complete. ({5 - picks} / 5) collections remaining."]
 
 
 async def test_4185_leva_o_caminho_a_quem_esta_no_mesmo_mapa(tmp_path: Path) -> None:
