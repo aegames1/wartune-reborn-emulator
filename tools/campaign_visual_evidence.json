@@ -1,0 +1,3698 @@
+{
+ "hero": {
+  "1001": [
+   2401,
+   "capture-model"
+  ],
+  "1002": [
+   2401,
+   "capture-model"
+  ],
+  "1004": [
+   2122,
+   "turkish-id"
+  ],
+  "1005": [
+   2122,
+   "turkish-model"
+  ],
+  "1011": [
+   2145,
+   "capture-model"
+  ],
+  "1022": [
+   2139,
+   "capture-model"
+  ],
+  "1023": [
+   2137,
+   "capture-model"
+  ],
+  "1031": [
+   2148,
+   "capture-model"
+  ],
+  "1042": [
+   2142,
+   "capture-model"
+  ],
+  "1052": [
+   2137,
+   "capture-model"
+  ],
+  "1061": [
+   2401,
+   "capture-model"
+  ],
+  "1062": [
+   2139,
+   "capture-model"
+  ],
+  "1071": [
+   2141,
+   "capture-model"
+  ],
+  "1081": [
+   2103,
+   "capture-id"
+  ],
+  "1091": [
+   2143,
+   "capture-id"
+  ],
+  "1092": [
+   2403,
+   "capture-id"
+  ],
+  "1101": [
+   2147,
+   "capture-id"
+  ],
+  "1111": [
+   2403,
+   "capture-id"
+  ],
+  "1121": [
+   2148,
+   "capture-id"
+  ],
+  "1131": [
+   2141,
+   "capture-id"
+  ],
+  "1132": [
+   2140,
+   "capture-id"
+  ],
+  "1141": [
+   2402,
+   "capture-id"
+  ],
+  "1151": [
+   2405,
+   "capture-id"
+  ],
+  "1161": [
+   2147,
+   "capture-model"
+  ],
+  "1171": [
+   2141,
+   "capture-model"
+  ],
+  "1172": [
+   2401,
+   "capture-model"
+  ],
+  "1191": [
+   2148,
+   "capture-model"
+  ],
+  "1201": [
+   2142,
+   "capture-model"
+  ],
+  "1211": [
+   2402,
+   "capture-model"
+  ],
+  "1231": [
+   2152,
+   "turkish-model"
+  ],
+  "1241": [
+   2153,
+   "turkish-model"
+  ],
+  "1251": [
+   2147,
+   "capture-model"
+  ],
+  "1252": [
+   2148,
+   "capture-model"
+  ],
+  "1261": [
+   2152,
+   "turkish-model"
+  ],
+  "1291": [
+   2142,
+   "capture-model"
+  ],
+  "1292": [
+   2148,
+   "capture-model"
+  ],
+  "1301": [
+   2122,
+   "turkish-model"
+  ],
+  "1302": [
+   2125,
+   "turkish-model"
+  ],
+  "1311": [
+   2124,
+   "turkish-model"
+  ],
+  "1341": [
+   2401,
+   "capture-model"
+  ],
+  "1361": [
+   2122,
+   "turkish-model"
+  ],
+  "1381": [
+   2186,
+   "turkish-model"
+  ],
+  "1401": [
+   2153,
+   "turkish-model"
+  ],
+  "1412": [
+   2122,
+   "turkish-model"
+  ],
+  "1421": [
+   2402,
+   "capture-model"
+  ],
+  "1432": [
+   2122,
+   "turkish-model"
+  ],
+  "2002": [
+   2411,
+   "turkish-id"
+  ],
+  "2978": [
+   2137,
+   "capture-model"
+  ],
+  "2979": [
+   2401,
+   "capture-model"
+  ],
+  "2980": [
+   2146,
+   "capture-model"
+  ],
+  "2981": [
+   2145,
+   "capture-model"
+  ],
+  "2983": [
+   2143,
+   "capture-model"
+  ],
+  "2985": [
+   2165,
+   "turkish-model"
+  ],
+  "2986": [
+   2152,
+   "turkish-model"
+  ],
+  "2987": [
+   2402,
+   "capture-model"
+  ],
+  "2989": [
+   2153,
+   "turkish-model"
+  ],
+  "2990": [
+   2410,
+   "turkish-model"
+  ],
+  "3001": [
+   2129,
+   "capture-id"
+  ],
+  "3002": [
+   2146,
+   "capture-id"
+  ],
+  "3011": [
+   2102,
+   "capture-id"
+  ],
+  "3012": [
+   2137,
+   "capture-id"
+  ],
+  "3013": [
+   2401,
+   "capture-id"
+  ],
+  "3021": [
+   2142,
+   "capture-id"
+  ],
+  "3022": [
+   2147,
+   "capture-id"
+  ],
+  "3023": [
+   2325,
+   "capture-id"
+  ],
+  "3031": [
+   2146,
+   "capture-model"
+  ],
+  "3033": [
+   2405,
+   "capture-model"
+  ],
+  "3041": [
+   2148,
+   "capture-model"
+  ],
+  "3042": [
+   2141,
+   "capture-model"
+  ],
+  "3043": [
+   2410,
+   "turkish-model"
+  ],
+  "3044": [
+   2402,
+   "capture-model"
+  ],
+  "3051": [
+   2152,
+   "turkish-id"
+  ],
+  "3052": [
+   2153,
+   "turkish-model"
+  ],
+  "3053": [
+   2157,
+   "turkish-model"
+  ],
+  "3054": [
+   2165,
+   "turkish-id"
+  ],
+  "3061": [
+   2169,
+   "turkish-id"
+  ],
+  "3062": [
+   2137,
+   "capture-model"
+  ],
+  "3071": [
+   2405,
+   "capture-model"
+  ],
+  "3081": [
+   2181,
+   "turkish-id"
+  ],
+  "3091": [
+   2186,
+   "turkish-id"
+  ],
+  "3092": [
+   2402,
+   "capture-model"
+  ],
+  "3101": [
+   2401,
+   "capture-model"
+  ],
+  "3103": [
+   2143,
+   "capture-model"
+  ],
+  "3111": [
+   2153,
+   "turkish-id"
+  ],
+  "3112": [
+   2410,
+   "turkish-id"
+  ],
+  "3113": [
+   2152,
+   "turkish-model"
+  ],
+  "3121": [
+   2196,
+   "turkish-id"
+  ],
+  "4041": [
+   2148,
+   "capture-model"
+  ],
+  "4042": [
+   2141,
+   "capture-model"
+  ],
+  "4043": [
+   2410,
+   "turkish-model"
+  ],
+  "4044": [
+   2402,
+   "capture-model"
+  ],
+  "4051": [
+   2152,
+   "turkish-id"
+  ],
+  "4052": [
+   2153,
+   "turkish-model"
+  ],
+  "4053": [
+   2157,
+   "turkish-model"
+  ],
+  "4054": [
+   2165,
+   "turkish-id"
+  ],
+  "4061": [
+   2169,
+   "turkish-id"
+  ],
+  "4062": [
+   2137,
+   "capture-model"
+  ],
+  "4071": [
+   2405,
+   "capture-model"
+  ],
+  "4081": [
+   2181,
+   "turkish-id"
+  ],
+  "4091": [
+   2186,
+   "turkish-id"
+  ],
+  "4092": [
+   2402,
+   "capture-model"
+  ],
+  "4101": [
+   2401,
+   "capture-model"
+  ],
+  "4103": [
+   2143,
+   "capture-model"
+  ],
+  "4111": [
+   2153,
+   "turkish-id"
+  ],
+  "4112": [
+   2410,
+   "turkish-id"
+  ],
+  "4113": [
+   2152,
+   "turkish-model"
+  ],
+  "4121": [
+   2196,
+   "turkish-id"
+  ],
+  "5002": [
+   2142,
+   "capture-model"
+  ],
+  "5011": [
+   2143,
+   "capture-model"
+  ],
+  "5012": [
+   2186,
+   "turkish-model"
+  ],
+  "5015": [
+   2147,
+   "capture-model"
+  ],
+  "5017": [
+   2402,
+   "capture-model"
+  ],
+  "5020": [
+   2122,
+   "turkish-model"
+  ],
+  "5021": [
+   2143,
+   "capture-model"
+  ],
+  "5022": [
+   2142,
+   "capture-model"
+  ],
+  "5023": [
+   2102,
+   "capture-model"
+  ],
+  "5025": [
+   2148,
+   "capture-model"
+  ],
+  "5032": [
+   2402,
+   "capture-model"
+  ],
+  "5038": [
+   2403,
+   "capture-model"
+  ],
+  "5042": [
+   2103,
+   "capture-model"
+  ],
+  "5045": [
+   2141,
+   "capture-model"
+  ],
+  "5048": [
+   2102,
+   "capture-model"
+  ],
+  "5052": [
+   2142,
+   "capture-model"
+  ],
+  "5061": [
+   2143,
+   "capture-model"
+  ],
+  "5062": [
+   2186,
+   "turkish-model"
+  ],
+  "5065": [
+   2147,
+   "capture-model"
+  ],
+  "5067": [
+   2402,
+   "capture-model"
+  ],
+  "5070": [
+   2122,
+   "turkish-model"
+  ],
+  "5071": [
+   2143,
+   "capture-model"
+  ],
+  "5072": [
+   2142,
+   "capture-model"
+  ],
+  "5073": [
+   2102,
+   "capture-model"
+  ],
+  "5075": [
+   2148,
+   "capture-model"
+  ],
+  "5082": [
+   2402,
+   "capture-model"
+  ],
+  "5088": [
+   2403,
+   "capture-model"
+  ],
+  "5092": [
+   2103,
+   "capture-model"
+  ],
+  "5095": [
+   2141,
+   "capture-model"
+  ],
+  "5098": [
+   2102,
+   "capture-model"
+  ],
+  "6003": [
+   2102,
+   "capture-model"
+  ],
+  "6005": [
+   2141,
+   "capture-model"
+  ],
+  "6007": [
+   2142,
+   "capture-model"
+  ],
+  "6011": [
+   2143,
+   "capture-model"
+  ],
+  "6013": [
+   2403,
+   "capture-model"
+  ],
+  "6015": [
+   2148,
+   "capture-model"
+  ],
+  "6017": [
+   2402,
+   "capture-model"
+  ],
+  "6022": [
+   2186,
+   "turkish-model"
+  ],
+  "6025": [
+   2147,
+   "capture-model"
+  ],
+  "6028": [
+   2403,
+   "capture-model"
+  ],
+  "7005": [
+   2146,
+   "capture-model"
+  ],
+  "7010": [
+   2137,
+   "capture-model"
+  ],
+  "7015": [
+   2142,
+   "capture-model"
+  ],
+  "7020": [
+   2401,
+   "capture-model"
+  ],
+  "7025": [
+   2143,
+   "capture-model"
+  ],
+  "7030": [
+   2403,
+   "capture-model"
+  ],
+  "7040": [
+   2147,
+   "capture-model"
+  ],
+  "7045": [
+   2148,
+   "capture-model"
+  ],
+  "7050": [
+   2410,
+   "turkish-model"
+  ],
+  "7055": [
+   2410,
+   "turkish-model"
+  ],
+  "7060": [
+   2410,
+   "turkish-model"
+  ],
+  "7065": [
+   2410,
+   "turkish-model"
+  ],
+  "7070": [
+   2410,
+   "turkish-model"
+  ],
+  "7075": [
+   2410,
+   "turkish-model"
+  ],
+  "7080": [
+   2410,
+   "turkish-model"
+  ],
+  "7085": [
+   2410,
+   "turkish-model"
+  ],
+  "7090": [
+   2410,
+   "turkish-model"
+  ],
+  "7095": [
+   2410,
+   "turkish-model"
+  ],
+  "7100": [
+   2410,
+   "turkish-model"
+  ],
+  "8002": [
+   2156,
+   "turkish-model"
+  ],
+  "8004": [
+   2403,
+   "capture-model"
+  ],
+  "8005": [
+   2153,
+   "turkish-model"
+  ],
+  "8006": [
+   2142,
+   "capture-model"
+  ],
+  "8007": [
+   2147,
+   "capture-model"
+  ],
+  "8008": [
+   2137,
+   "capture-model"
+  ],
+  "8009": [
+   2122,
+   "turkish-model"
+  ],
+  "8010": [
+   2410,
+   "turkish-model"
+  ],
+  "8011": [
+   2146,
+   "capture-model"
+  ],
+  "8012": [
+   2165,
+   "turkish-model"
+  ],
+  "8014": [
+   2158,
+   "turkish-model"
+  ],
+  "8016": [
+   2143,
+   "capture-model"
+  ],
+  "8018": [
+   2139,
+   "capture-model"
+  ],
+  "8021": [
+   2405,
+   "capture-model"
+  ],
+  "8023": [
+   2141,
+   "capture-model"
+  ],
+  "8024": [
+   2157,
+   "turkish-model"
+  ],
+  "8025": [
+   2411,
+   "turkish-model"
+  ],
+  "8026": [
+   2145,
+   "capture-model"
+  ],
+  "8027": [
+   2148,
+   "capture-model"
+  ],
+  "8029": [
+   2152,
+   "turkish-model"
+  ],
+  "20000": [
+   2141,
+   "capture-model"
+  ],
+  "20002": [
+   2401,
+   "capture-model"
+  ],
+  "20003": [
+   2148,
+   "capture-model"
+  ],
+  "20005": [
+   2401,
+   "capture-model"
+  ],
+  "20006": [
+   2148,
+   "capture-model"
+  ],
+  "21001": [
+   2141,
+   "capture-model"
+  ],
+  "21002": [
+   2142,
+   "capture-model"
+  ],
+  "21004": [
+   2141,
+   "capture-model"
+  ],
+  "21005": [
+   2142,
+   "capture-model"
+  ],
+  "21007": [
+   2141,
+   "capture-model"
+  ],
+  "21008": [
+   2142,
+   "capture-model"
+  ],
+  "21010": [
+   2141,
+   "capture-model"
+  ],
+  "21011": [
+   2142,
+   "capture-model"
+  ],
+  "21013": [
+   2141,
+   "capture-model"
+  ],
+  "21014": [
+   2142,
+   "capture-model"
+  ],
+  "21016": [
+   2141,
+   "capture-model"
+  ],
+  "21017": [
+   2142,
+   "capture-model"
+  ],
+  "21026": [
+   2141,
+   "capture-model"
+  ],
+  "21027": [
+   2142,
+   "capture-model"
+  ],
+  "25001": [
+   2124,
+   "turkish-id"
+  ],
+  "25002": [
+   2118,
+   "turkish-id"
+  ],
+  "25003": [
+   2125,
+   "turkish-id"
+  ],
+  "25004": [
+   2124,
+   "turkish-id"
+  ],
+  "25005": [
+   2118,
+   "turkish-id"
+  ],
+  "25006": [
+   2125,
+   "turkish-id"
+  ],
+  "25007": [
+   2158,
+   "turkish-id"
+  ],
+  "25008": [
+   2156,
+   "turkish-id"
+  ],
+  "25009": [
+   2157,
+   "turkish-id"
+  ],
+  "25010": [
+   2157,
+   "turkish-id"
+  ],
+  "25011": [
+   2156,
+   "turkish-id"
+  ],
+  "25012": [
+   2158,
+   "turkish-id"
+  ],
+  "25101": [
+   2124,
+   "turkish-model"
+  ],
+  "25102": [
+   2118,
+   "turkish-model"
+  ],
+  "25103": [
+   2125,
+   "turkish-model"
+  ],
+  "25104": [
+   2124,
+   "turkish-model"
+  ],
+  "25105": [
+   2118,
+   "turkish-model"
+  ],
+  "25106": [
+   2125,
+   "turkish-model"
+  ],
+  "25107": [
+   2158,
+   "turkish-model"
+  ],
+  "25108": [
+   2156,
+   "turkish-model"
+  ],
+  "25109": [
+   2157,
+   "turkish-model"
+  ],
+  "25110": [
+   2157,
+   "turkish-model"
+  ],
+  "25111": [
+   2156,
+   "turkish-model"
+  ],
+  "25112": [
+   2158,
+   "turkish-model"
+  ],
+  "25201": [
+   2124,
+   "turkish-model"
+  ],
+  "25202": [
+   2118,
+   "turkish-model"
+  ],
+  "25203": [
+   2125,
+   "turkish-model"
+  ],
+  "25204": [
+   2124,
+   "turkish-model"
+  ],
+  "25205": [
+   2118,
+   "turkish-model"
+  ],
+  "25206": [
+   2125,
+   "turkish-model"
+  ],
+  "25207": [
+   2158,
+   "turkish-model"
+  ],
+  "25208": [
+   2156,
+   "turkish-model"
+  ],
+  "25209": [
+   2157,
+   "turkish-model"
+  ],
+  "25210": [
+   2157,
+   "turkish-model"
+  ],
+  "25211": [
+   2156,
+   "turkish-model"
+  ],
+  "25212": [
+   2158,
+   "turkish-model"
+  ],
+  "25301": [
+   2124,
+   "turkish-model"
+  ],
+  "25302": [
+   2118,
+   "turkish-model"
+  ],
+  "25303": [
+   2125,
+   "turkish-model"
+  ],
+  "25304": [
+   2124,
+   "turkish-model"
+  ],
+  "25305": [
+   2118,
+   "turkish-model"
+  ],
+  "25306": [
+   2125,
+   "turkish-model"
+  ],
+  "25307": [
+   2158,
+   "turkish-model"
+  ],
+  "25308": [
+   2156,
+   "turkish-model"
+  ],
+  "25309": [
+   2157,
+   "turkish-model"
+  ],
+  "25310": [
+   2157,
+   "turkish-model"
+  ],
+  "25311": [
+   2156,
+   "turkish-model"
+  ],
+  "25312": [
+   2158,
+   "turkish-model"
+  ],
+  "25401": [
+   2124,
+   "turkish-model"
+  ],
+  "25402": [
+   2118,
+   "turkish-model"
+  ],
+  "25403": [
+   2125,
+   "turkish-model"
+  ],
+  "25404": [
+   2124,
+   "turkish-model"
+  ],
+  "25405": [
+   2118,
+   "turkish-model"
+  ],
+  "25406": [
+   2125,
+   "turkish-model"
+  ],
+  "25407": [
+   2158,
+   "turkish-model"
+  ],
+  "25408": [
+   2156,
+   "turkish-model"
+  ],
+  "25409": [
+   2157,
+   "turkish-model"
+  ],
+  "25410": [
+   2157,
+   "turkish-model"
+  ],
+  "25411": [
+   2156,
+   "turkish-model"
+  ],
+  "25412": [
+   2158,
+   "turkish-model"
+  ],
+  "26001": [
+   2137,
+   "capture-model"
+  ],
+  "70007": [
+   2137,
+   "capture-model"
+  ],
+  "70009": [
+   2139,
+   "capture-model"
+  ],
+  "70012": [
+   2125,
+   "turkish-model"
+  ],
+  "70016": [
+   2158,
+   "turkish-model"
+  ],
+  "70017": [
+   2156,
+   "turkish-model"
+  ],
+  "70018": [
+   2141,
+   "capture-model"
+  ],
+  "70019": [
+   2157,
+   "turkish-model"
+  ],
+  "70020": [
+   2157,
+   "turkish-model"
+  ],
+  "70027": [
+   2137,
+   "capture-model"
+  ],
+  "70029": [
+   2139,
+   "capture-model"
+  ],
+  "70032": [
+   2125,
+   "turkish-model"
+  ],
+  "70036": [
+   2158,
+   "turkish-model"
+  ],
+  "70037": [
+   2156,
+   "turkish-model"
+  ],
+  "70038": [
+   2141,
+   "capture-model"
+  ],
+  "70039": [
+   2157,
+   "turkish-model"
+  ],
+  "70040": [
+   2157,
+   "turkish-model"
+  ],
+  "70103": [
+   2153,
+   "turkish-model"
+  ],
+  "70104": [
+   2153,
+   "turkish-model"
+  ],
+  "70115": [
+   2181,
+   "turkish-model"
+  ],
+  "70116": [
+   2181,
+   "turkish-model"
+  ],
+  "70117": [
+   2181,
+   "turkish-model"
+  ],
+  "70118": [
+   2181,
+   "turkish-model"
+  ],
+  "70119": [
+   2181,
+   "turkish-model"
+  ],
+  "70120": [
+   2181,
+   "turkish-model"
+  ],
+  "70123": [
+   2153,
+   "turkish-model"
+  ],
+  "70124": [
+   2153,
+   "turkish-model"
+  ],
+  "70135": [
+   2181,
+   "turkish-model"
+  ],
+  "70136": [
+   2181,
+   "turkish-model"
+  ],
+  "70137": [
+   2181,
+   "turkish-model"
+  ],
+  "70138": [
+   2181,
+   "turkish-model"
+  ],
+  "70139": [
+   2181,
+   "turkish-model"
+  ],
+  "70140": [
+   2181,
+   "turkish-model"
+  ],
+  "71007": [
+   2137,
+   "capture-model"
+  ],
+  "71009": [
+   2139,
+   "capture-model"
+  ],
+  "71012": [
+   2125,
+   "turkish-model"
+  ],
+  "71016": [
+   2158,
+   "turkish-model"
+  ],
+  "71017": [
+   2156,
+   "turkish-model"
+  ],
+  "71018": [
+   2141,
+   "capture-model"
+  ],
+  "71019": [
+   2157,
+   "turkish-model"
+  ],
+  "71020": [
+   2157,
+   "turkish-model"
+  ],
+  "71027": [
+   2137,
+   "capture-model"
+  ],
+  "71029": [
+   2139,
+   "capture-model"
+  ],
+  "71032": [
+   2125,
+   "turkish-model"
+  ],
+  "71036": [
+   2158,
+   "turkish-model"
+  ],
+  "71037": [
+   2156,
+   "turkish-model"
+  ],
+  "71038": [
+   2141,
+   "capture-model"
+  ],
+  "71039": [
+   2157,
+   "turkish-model"
+  ],
+  "71040": [
+   2157,
+   "turkish-model"
+  ],
+  "71103": [
+   2153,
+   "turkish-model"
+  ],
+  "71104": [
+   2153,
+   "turkish-model"
+  ],
+  "71115": [
+   2181,
+   "turkish-model"
+  ],
+  "71116": [
+   2181,
+   "turkish-model"
+  ],
+  "71117": [
+   2181,
+   "turkish-model"
+  ],
+  "71118": [
+   2181,
+   "turkish-model"
+  ],
+  "71119": [
+   2181,
+   "turkish-model"
+  ],
+  "71120": [
+   2181,
+   "turkish-model"
+  ],
+  "71123": [
+   2153,
+   "turkish-model"
+  ],
+  "71124": [
+   2153,
+   "turkish-model"
+  ],
+  "71135": [
+   2181,
+   "turkish-model"
+  ],
+  "71136": [
+   2181,
+   "turkish-model"
+  ],
+  "71137": [
+   2181,
+   "turkish-model"
+  ],
+  "71138": [
+   2181,
+   "turkish-model"
+  ],
+  "71139": [
+   2181,
+   "turkish-model"
+  ],
+  "71140": [
+   2181,
+   "turkish-model"
+  ],
+  "75552": [
+   2143,
+   "capture-model"
+  ],
+  "75554": [
+   2403,
+   "capture-model"
+  ],
+  "75562": [
+   2143,
+   "capture-model"
+  ],
+  "75564": [
+   2403,
+   "capture-model"
+  ],
+  "76052": [
+   2143,
+   "capture-model"
+  ],
+  "76054": [
+   2403,
+   "capture-model"
+  ],
+  "76062": [
+   2143,
+   "capture-model"
+  ],
+  "76064": [
+   2403,
+   "capture-model"
+  ],
+  "76552": [
+   2143,
+   "capture-model"
+  ],
+  "76554": [
+   2403,
+   "capture-model"
+  ],
+  "76562": [
+   2143,
+   "capture-model"
+  ],
+  "76564": [
+   2403,
+   "capture-model"
+  ],
+  "77052": [
+   2143,
+   "capture-model"
+  ],
+  "77054": [
+   2403,
+   "capture-model"
+  ],
+  "77062": [
+   2143,
+   "capture-model"
+  ],
+  "77064": [
+   2403,
+   "capture-model"
+  ],
+  "77552": [
+   2143,
+   "capture-model"
+  ],
+  "77554": [
+   2403,
+   "capture-model"
+  ],
+  "77562": [
+   2143,
+   "capture-model"
+  ],
+  "77564": [
+   2403,
+   "capture-model"
+  ],
+  "78052": [
+   2143,
+   "capture-model"
+  ],
+  "78054": [
+   2403,
+   "capture-model"
+  ],
+  "78062": [
+   2143,
+   "capture-model"
+  ],
+  "78064": [
+   2403,
+   "capture-model"
+  ],
+  "82011": [
+   2401,
+   "capture-model"
+  ],
+  "82012": [
+   2143,
+   "capture-model"
+  ],
+  "82013": [
+   2165,
+   "turkish-model"
+  ],
+  "82017": [
+   2152,
+   "turkish-model"
+  ],
+  "82018": [
+   2148,
+   "capture-model"
+  ],
+  "82019": [
+   2156,
+   "turkish-model"
+  ],
+  "82020": [
+   2153,
+   "turkish-model"
+  ],
+  "82021": [
+   2410,
+   "turkish-model"
+  ],
+  "82022": [
+   2147,
+   "capture-model"
+  ],
+  "82026": [
+   2122,
+   "turkish-model"
+  ],
+  "82027": [
+   2125,
+   "turkish-model"
+  ],
+  "82028": [
+   2124,
+   "turkish-model"
+  ]
+ },
+ "pawn": {
+  "1001": [
+   2108,
+   "capture-model"
+  ],
+  "2001": [
+   2101,
+   "capture-model"
+  ],
+  "2002": [
+   2109,
+   "capture-model"
+  ],
+  "2011": [
+   2113,
+   "capture-model"
+  ],
+  "2021": [
+   2101,
+   "capture-model"
+  ],
+  "2022": [
+   2108,
+   "capture-model"
+  ],
+  "2031": [
+   2104,
+   "capture-model"
+  ],
+  "2032": [
+   2105,
+   "capture-model"
+  ],
+  "2033": [
+   2106,
+   "capture-model"
+  ],
+  "2041": [
+   2104,
+   "capture-model"
+  ],
+  "2042": [
+   2105,
+   "capture-model"
+  ],
+  "2043": [
+   2106,
+   "capture-model"
+  ],
+  "2051": [
+   2102,
+   "turkish-model"
+  ],
+  "2052": [
+   2108,
+   "capture-model"
+  ],
+  "2053": [
+   2109,
+   "capture-model"
+  ],
+  "2054": [
+   2107,
+   "turkish-model"
+  ],
+  "2061": [
+   2108,
+   "capture-model"
+  ],
+  "2062": [
+   2109,
+   "capture-model"
+  ],
+  "2063": [
+   2107,
+   "turkish-id"
+  ],
+  "2072": [
+   2136,
+   "capture-model"
+  ],
+  "2073": [
+   2115,
+   "capture-model"
+  ],
+  "2081": [
+   2116,
+   "capture-id"
+  ],
+  "2082": [
+   2102,
+   "turkish-id"
+  ],
+  "2091": [
+   2114,
+   "capture-id"
+  ],
+  "2092": [
+   2121,
+   "capture-id"
+  ],
+  "2101": [
+   2121,
+   "capture-model"
+  ],
+  "2102": [
+   2104,
+   "capture-id"
+  ],
+  "2103": [
+   2126,
+   "capture-id"
+  ],
+  "2111": [
+   2119,
+   "turkish-id"
+  ],
+  "2112": [
+   2121,
+   "capture-model"
+  ],
+  "2121": [
+   2103,
+   "capture-id"
+  ],
+  "2122": [
+   2136,
+   "capture-model"
+  ],
+  "2123": [
+   2115,
+   "capture-id"
+  ],
+  "2124": [
+   2408,
+   "capture-model"
+  ],
+  "2131": [
+   2104,
+   "capture-id"
+  ],
+  "2132": [
+   2105,
+   "capture-id"
+  ],
+  "2133": [
+   2106,
+   "capture-id"
+  ],
+  "2134": [
+   2103,
+   "capture-model"
+  ],
+  "2142": [
+   2407,
+   "capture-id"
+  ],
+  "2143": [
+   2408,
+   "capture-id"
+  ],
+  "2151": [
+   2116,
+   "capture-id"
+  ],
+  "2152": [
+   2121,
+   "capture-model"
+  ],
+  "2161": [
+   2103,
+   "capture-model"
+  ],
+  "2163": [
+   2115,
+   "capture-model"
+  ],
+  "2164": [
+   2126,
+   "capture-model"
+  ],
+  "2171": [
+   2116,
+   "capture-model"
+  ],
+  "2172": [
+   2104,
+   "capture-model"
+  ],
+  "2173": [
+   2105,
+   "capture-model"
+  ],
+  "2181": [
+   2121,
+   "capture-model"
+  ],
+  "2182": [
+   2136,
+   "capture-model"
+  ],
+  "2183": [
+   2408,
+   "capture-model"
+  ],
+  "2191": [
+   2136,
+   "capture-model"
+  ],
+  "2192": [
+   2115,
+   "capture-model"
+  ],
+  "2193": [
+   2126,
+   "capture-model"
+  ],
+  "2201": [
+   2112,
+   "turkish-id"
+  ],
+  "2202": [
+   2104,
+   "capture-model"
+  ],
+  "2203": [
+   2105,
+   "capture-model"
+  ],
+  "2212": [
+   2408,
+   "capture-model"
+  ],
+  "2213": [
+   2105,
+   "capture-model"
+  ],
+  "2221": [
+   2154,
+   "turkish-id"
+  ],
+  "2231": [
+   2150,
+   "turkish-id"
+  ],
+  "2251": [
+   2158,
+   "turkish-id"
+  ],
+  "2261": [
+   2150,
+   "turkish-id"
+  ],
+  "2271": [
+   2154,
+   "turkish-id"
+  ],
+  "2282": [
+   2162,
+   "turkish-model"
+  ],
+  "2284": [
+   2168,
+   "turkish-model"
+  ],
+  "2291": [
+   2104,
+   "capture-model"
+  ],
+  "2292": [
+   2105,
+   "capture-model"
+  ],
+  "2301": [
+   2123,
+   "turkish-id"
+  ],
+  "2302": [
+   2118,
+   "turkish-model"
+  ],
+  "2311": [
+   2118,
+   "turkish-id"
+  ],
+  "2321": [
+   2162,
+   "turkish-id"
+  ],
+  "2322": [
+   2160,
+   "turkish-id"
+  ],
+  "2323": [
+   2160,
+   "turkish-model"
+  ],
+  "2331": [
+   2113,
+   "capture-model"
+  ],
+  "2332": [
+   2116,
+   "capture-model"
+  ],
+  "2341": [
+   2107,
+   "turkish-id"
+  ],
+  "2343": [
+   2109,
+   "capture-model"
+  ],
+  "2361": [
+   2128,
+   "capture-model"
+  ],
+  "2371": [
+   2173,
+   "turkish-id"
+  ],
+  "2381": [
+   2182,
+   "turkish-id"
+  ],
+  "2382": [
+   2183,
+   "turkish-model"
+  ],
+  "2391": [
+   2104,
+   "capture-model"
+  ],
+  "2392": [
+   2105,
+   "capture-model"
+  ],
+  "2393": [
+   2106,
+   "capture-model"
+  ],
+  "2401": [
+   2155,
+   "turkish-id"
+  ],
+  "2411": [
+   2184,
+   "turkish-id"
+  ],
+  "2422": [
+   2115,
+   "capture-model"
+  ],
+  "2423": [
+   2407,
+   "capture-model"
+  ],
+  "2441": [
+   2183,
+   "turkish-id"
+  ],
+  "2442": [
+   2182,
+   "turkish-model"
+  ],
+  "2451": [
+   2150,
+   "turkish-id"
+  ],
+  "3001": [
+   2104,
+   "capture-model"
+  ],
+  "4001": [
+   2128,
+   "capture-id"
+  ],
+  "4002": [
+   2113,
+   "capture-id"
+  ],
+  "4003": [
+   2114,
+   "capture-model"
+  ],
+  "4011": [
+   2101,
+   "capture-id"
+  ],
+  "4012": [
+   2103,
+   "capture-id"
+  ],
+  "4013": [
+   2108,
+   "capture-id"
+  ],
+  "4014": [
+   2109,
+   "capture-id"
+  ],
+  "4021": [
+   2104,
+   "capture-id"
+  ],
+  "4022": [
+   2105,
+   "capture-id"
+  ],
+  "4023": [
+   2115,
+   "capture-id"
+  ],
+  "4024": [
+   2126,
+   "capture-id"
+  ],
+  "4031": [
+   2113,
+   "capture-model"
+  ],
+  "4032": [
+   2114,
+   "capture-model"
+  ],
+  "4033": [
+   2119,
+   "turkish-model"
+  ],
+  "4041": [
+   2111,
+   "turkish-id"
+  ],
+  "4050": [
+   2151,
+   "turkish-id"
+  ],
+  "4055": [
+   2158,
+   "turkish-model"
+  ],
+  "4057": [
+   2154,
+   "turkish-id"
+  ],
+  "4061": [
+   2168,
+   "turkish-id"
+  ],
+  "4063": [
+   2109,
+   "capture-model"
+  ],
+  "4064": [
+   2108,
+   "capture-model"
+  ],
+  "4071": [
+   2112,
+   "turkish-id"
+  ],
+  "4072": [
+   2162,
+   "turkish-model"
+  ],
+  "4081": [
+   2173,
+   "turkish-id"
+  ],
+  "4091": [
+   2182,
+   "turkish-model"
+  ],
+  "4092": [
+   2183,
+   "turkish-model"
+  ],
+  "4093": [
+   2184,
+   "turkish-id"
+  ],
+  "4101": [
+   2108,
+   "capture-model"
+  ],
+  "4104": [
+   2168,
+   "turkish-model"
+  ],
+  "4105": [
+   2173,
+   "turkish-model"
+  ],
+  "4106": [
+   2105,
+   "capture-model"
+  ],
+  "4111": [
+   2149,
+   "turkish-id"
+  ],
+  "4114": [
+   2158,
+   "turkish-model"
+  ],
+  "4121": [
+   2194,
+   "turkish-id"
+  ],
+  "4131": [
+   2250,
+   "turkish-id"
+  ],
+  "4132": [
+   2192,
+   "turkish-id"
+  ],
+  "5041": [
+   2111,
+   "turkish-id"
+  ],
+  "5050": [
+   2151,
+   "turkish-id"
+  ],
+  "5055": [
+   2158,
+   "turkish-model"
+  ],
+  "5057": [
+   2154,
+   "turkish-id"
+  ],
+  "5061": [
+   2168,
+   "turkish-id"
+  ],
+  "5063": [
+   2109,
+   "capture-model"
+  ],
+  "5064": [
+   2108,
+   "capture-model"
+  ],
+  "5071": [
+   2112,
+   "turkish-id"
+  ],
+  "5072": [
+   2162,
+   "turkish-model"
+  ],
+  "5081": [
+   2173,
+   "turkish-id"
+  ],
+  "5091": [
+   2182,
+   "turkish-model"
+  ],
+  "5092": [
+   2183,
+   "turkish-model"
+  ],
+  "5093": [
+   2184,
+   "turkish-id"
+  ],
+  "5101": [
+   2108,
+   "capture-model"
+  ],
+  "5104": [
+   2168,
+   "turkish-model"
+  ],
+  "5105": [
+   2173,
+   "turkish-model"
+  ],
+  "5106": [
+   2105,
+   "capture-model"
+  ],
+  "5111": [
+   2149,
+   "turkish-id"
+  ],
+  "5114": [
+   2158,
+   "turkish-model"
+  ],
+  "5121": [
+   2194,
+   "turkish-id"
+  ],
+  "5131": [
+   2250,
+   "turkish-model"
+  ],
+  "5132": [
+   2192,
+   "turkish-model"
+  ],
+  "6001": [
+   2128,
+   "capture-model"
+  ],
+  "6003": [
+   2113,
+   "capture-model"
+  ],
+  "6004": [
+   2101,
+   "capture-model"
+  ],
+  "6005": [
+   2108,
+   "capture-model"
+  ],
+  "6006": [
+   2104,
+   "capture-model"
+  ],
+  "6007": [
+   2105,
+   "capture-model"
+  ],
+  "6008": [
+   2106,
+   "capture-model"
+  ],
+  "6009": [
+   2104,
+   "capture-model"
+  ],
+  "6010": [
+   2105,
+   "capture-model"
+  ],
+  "6011": [
+   2106,
+   "capture-model"
+  ],
+  "6012": [
+   2102,
+   "turkish-model"
+  ],
+  "6013": [
+   2108,
+   "capture-model"
+  ],
+  "6014": [
+   2109,
+   "capture-model"
+  ],
+  "6015": [
+   2107,
+   "turkish-model"
+  ],
+  "6016": [
+   2108,
+   "capture-model"
+  ],
+  "6017": [
+   2109,
+   "capture-model"
+  ],
+  "6018": [
+   2107,
+   "turkish-model"
+  ],
+  "6020": [
+   2136,
+   "capture-model"
+  ],
+  "6021": [
+   2115,
+   "capture-model"
+  ],
+  "6022": [
+   2116,
+   "capture-model"
+  ],
+  "6023": [
+   2102,
+   "turkish-model"
+  ],
+  "6024": [
+   2114,
+   "capture-model"
+  ],
+  "6025": [
+   2121,
+   "capture-model"
+  ],
+  "6026": [
+   2121,
+   "capture-model"
+  ],
+  "6027": [
+   2104,
+   "capture-model"
+  ],
+  "6028": [
+   2126,
+   "capture-model"
+  ],
+  "6029": [
+   2119,
+   "turkish-model"
+  ],
+  "6030": [
+   2121,
+   "capture-model"
+  ],
+  "6031": [
+   2103,
+   "capture-model"
+  ],
+  "6032": [
+   2136,
+   "capture-model"
+  ],
+  "6033": [
+   2115,
+   "capture-model"
+  ],
+  "6034": [
+   2408,
+   "capture-model"
+  ],
+  "6035": [
+   2104,
+   "capture-model"
+  ],
+  "6036": [
+   2105,
+   "capture-model"
+  ],
+  "6037": [
+   2106,
+   "capture-model"
+  ],
+  "6038": [
+   2103,
+   "capture-model"
+  ],
+  "6039": [
+   2106,
+   "capture-model"
+  ],
+  "6040": [
+   2407,
+   "capture-model"
+  ],
+  "6041": [
+   2408,
+   "capture-model"
+  ],
+  "6042": [
+   2116,
+   "capture-model"
+  ],
+  "6043": [
+   2121,
+   "capture-model"
+  ],
+  "6044": [
+   2103,
+   "capture-model"
+  ],
+  "6045": [
+   2116,
+   "capture-model"
+  ],
+  "6046": [
+   2115,
+   "capture-model"
+  ],
+  "6047": [
+   2126,
+   "capture-model"
+  ],
+  "6048": [
+   2116,
+   "capture-model"
+  ],
+  "6049": [
+   2104,
+   "capture-model"
+  ],
+  "6050": [
+   2105,
+   "capture-model"
+  ],
+  "6051": [
+   2121,
+   "capture-model"
+  ],
+  "6052": [
+   2136,
+   "capture-model"
+  ],
+  "6053": [
+   2408,
+   "capture-model"
+  ],
+  "6054": [
+   2136,
+   "capture-model"
+  ],
+  "6055": [
+   2115,
+   "capture-model"
+  ],
+  "6056": [
+   2126,
+   "capture-model"
+  ],
+  "6058": [
+   2104,
+   "capture-model"
+  ],
+  "6059": [
+   2105,
+   "capture-model"
+  ],
+  "6061": [
+   2408,
+   "capture-model"
+  ],
+  "6062": [
+   2105,
+   "capture-model"
+  ],
+  "6063": [
+   2154,
+   "turkish-model"
+  ],
+  "6067": [
+   2158,
+   "turkish-model"
+  ],
+  "6071": [
+   2154,
+   "turkish-model"
+  ],
+  "6074": [
+   2162,
+   "turkish-model"
+  ],
+  "6076": [
+   2168,
+   "turkish-model"
+  ],
+  "6078": [
+   2104,
+   "capture-model"
+  ],
+  "6079": [
+   2105,
+   "capture-model"
+  ],
+  "6080": [
+   2123,
+   "turkish-model"
+  ],
+  "6081": [
+   2118,
+   "turkish-model"
+  ],
+  "6082": [
+   2118,
+   "turkish-model"
+  ],
+  "6084": [
+   2162,
+   "turkish-model"
+  ],
+  "6085": [
+   2160,
+   "turkish-model"
+  ],
+  "6086": [
+   2160,
+   "turkish-model"
+  ],
+  "6087": [
+   2113,
+   "capture-model"
+  ],
+  "6088": [
+   2116,
+   "capture-model"
+  ],
+  "6089": [
+   2107,
+   "turkish-model"
+  ],
+  "6091": [
+   2109,
+   "capture-model"
+  ],
+  "6094": [
+   2128,
+   "capture-model"
+  ],
+  "6501": [
+   2128,
+   "capture-model"
+  ],
+  "6503": [
+   2113,
+   "capture-model"
+  ],
+  "6504": [
+   2101,
+   "capture-model"
+  ],
+  "6505": [
+   2108,
+   "capture-model"
+  ],
+  "6506": [
+   2104,
+   "capture-model"
+  ],
+  "6507": [
+   2105,
+   "capture-model"
+  ],
+  "6508": [
+   2106,
+   "capture-model"
+  ],
+  "6509": [
+   2104,
+   "capture-model"
+  ],
+  "6510": [
+   2105,
+   "capture-model"
+  ],
+  "6511": [
+   2106,
+   "capture-model"
+  ],
+  "6512": [
+   2102,
+   "turkish-model"
+  ],
+  "6513": [
+   2108,
+   "capture-model"
+  ],
+  "6514": [
+   2109,
+   "capture-model"
+  ],
+  "6515": [
+   2107,
+   "turkish-model"
+  ],
+  "6516": [
+   2108,
+   "capture-model"
+  ],
+  "6517": [
+   2109,
+   "capture-model"
+  ],
+  "6518": [
+   2107,
+   "turkish-model"
+  ],
+  "6520": [
+   2136,
+   "capture-model"
+  ],
+  "6521": [
+   2115,
+   "capture-model"
+  ],
+  "6522": [
+   2116,
+   "capture-model"
+  ],
+  "6523": [
+   2102,
+   "turkish-model"
+  ],
+  "6524": [
+   2114,
+   "capture-model"
+  ],
+  "6525": [
+   2121,
+   "capture-model"
+  ],
+  "6526": [
+   2121,
+   "capture-model"
+  ],
+  "6527": [
+   2104,
+   "capture-model"
+  ],
+  "6528": [
+   2126,
+   "capture-model"
+  ],
+  "6529": [
+   2119,
+   "turkish-model"
+  ],
+  "6530": [
+   2121,
+   "capture-model"
+  ],
+  "6531": [
+   2103,
+   "capture-model"
+  ],
+  "6532": [
+   2136,
+   "capture-model"
+  ],
+  "6533": [
+   2115,
+   "capture-model"
+  ],
+  "6534": [
+   2408,
+   "capture-model"
+  ],
+  "6535": [
+   2104,
+   "capture-model"
+  ],
+  "6536": [
+   2105,
+   "capture-model"
+  ],
+  "6537": [
+   2106,
+   "capture-model"
+  ],
+  "6538": [
+   2103,
+   "capture-model"
+  ],
+  "6539": [
+   2106,
+   "capture-model"
+  ],
+  "6540": [
+   2407,
+   "capture-model"
+  ],
+  "6541": [
+   2408,
+   "capture-model"
+  ],
+  "6542": [
+   2116,
+   "capture-model"
+  ],
+  "6543": [
+   2121,
+   "capture-model"
+  ],
+  "6544": [
+   2103,
+   "capture-model"
+  ],
+  "6545": [
+   2116,
+   "capture-model"
+  ],
+  "6546": [
+   2115,
+   "capture-model"
+  ],
+  "6547": [
+   2126,
+   "capture-model"
+  ],
+  "6548": [
+   2116,
+   "capture-model"
+  ],
+  "6549": [
+   2104,
+   "capture-model"
+  ],
+  "6550": [
+   2105,
+   "capture-model"
+  ],
+  "6551": [
+   2121,
+   "capture-model"
+  ],
+  "6552": [
+   2136,
+   "capture-model"
+  ],
+  "6553": [
+   2408,
+   "capture-model"
+  ],
+  "6554": [
+   2136,
+   "capture-model"
+  ],
+  "6555": [
+   2115,
+   "capture-model"
+  ],
+  "6556": [
+   2126,
+   "capture-model"
+  ],
+  "6558": [
+   2104,
+   "capture-model"
+  ],
+  "6559": [
+   2105,
+   "capture-model"
+  ],
+  "6561": [
+   2408,
+   "capture-model"
+  ],
+  "6562": [
+   2105,
+   "capture-model"
+  ],
+  "6563": [
+   2154,
+   "turkish-model"
+  ],
+  "6567": [
+   2158,
+   "turkish-model"
+  ],
+  "6571": [
+   2154,
+   "turkish-model"
+  ],
+  "6574": [
+   2162,
+   "turkish-model"
+  ],
+  "6576": [
+   2168,
+   "turkish-model"
+  ],
+  "6578": [
+   2104,
+   "capture-model"
+  ],
+  "6579": [
+   2105,
+   "capture-model"
+  ],
+  "6580": [
+   2123,
+   "turkish-model"
+  ],
+  "6581": [
+   2118,
+   "turkish-model"
+  ],
+  "6582": [
+   2118,
+   "turkish-model"
+  ],
+  "6584": [
+   2162,
+   "turkish-model"
+  ],
+  "6586": [
+   2160,
+   "turkish-model"
+  ],
+  "6587": [
+   2113,
+   "capture-model"
+  ],
+  "6588": [
+   2116,
+   "capture-model"
+  ],
+  "6589": [
+   2107,
+   "turkish-model"
+  ],
+  "6591": [
+   2109,
+   "capture-model"
+  ],
+  "6594": [
+   2128,
+   "capture-model"
+  ],
+  "6990": [
+   2113,
+   "capture-model"
+  ],
+  "6991": [
+   2113,
+   "capture-model"
+  ],
+  "6992": [
+   2108,
+   "capture-model"
+  ],
+  "6993": [
+   2116,
+   "capture-model"
+  ],
+  "6994": [
+   2119,
+   "turkish-model"
+  ],
+  "6995": [
+   2154,
+   "turkish-model"
+  ],
+  "7001": [
+   2116,
+   "capture-model"
+  ],
+  "7002": [
+   2116,
+   "capture-model"
+  ],
+  "7003": [
+   2116,
+   "capture-model"
+  ],
+  "7004": [
+   2116,
+   "capture-model"
+  ],
+  "7006": [
+   2109,
+   "capture-model"
+  ],
+  "7007": [
+   2109,
+   "capture-model"
+  ],
+  "7008": [
+   2109,
+   "capture-model"
+  ],
+  "7009": [
+   2109,
+   "capture-model"
+  ],
+  "7011": [
+   2104,
+   "capture-model"
+  ],
+  "7012": [
+   2104,
+   "capture-model"
+  ],
+  "7013": [
+   2104,
+   "capture-model"
+  ],
+  "7014": [
+   2104,
+   "capture-model"
+  ],
+  "7016": [
+   2107,
+   "turkish-model"
+  ],
+  "7017": [
+   2107,
+   "turkish-model"
+  ],
+  "7018": [
+   2107,
+   "turkish-model"
+  ],
+  "7019": [
+   2107,
+   "turkish-model"
+  ],
+  "7021": [
+   2105,
+   "capture-model"
+  ],
+  "7022": [
+   2105,
+   "capture-model"
+  ],
+  "7023": [
+   2105,
+   "capture-model"
+  ],
+  "7024": [
+   2105,
+   "capture-model"
+  ],
+  "7026": [
+   2121,
+   "capture-model"
+  ],
+  "7027": [
+   2121,
+   "capture-model"
+  ],
+  "7028": [
+   2121,
+   "capture-model"
+  ],
+  "7029": [
+   2121,
+   "capture-model"
+  ],
+  "7031": [
+   2136,
+   "capture-model"
+  ],
+  "7032": [
+   2136,
+   "capture-model"
+  ],
+  "7033": [
+   2136,
+   "capture-model"
+  ],
+  "7034": [
+   2136,
+   "capture-model"
+  ],
+  "7036": [
+   2115,
+   "capture-model"
+  ],
+  "7037": [
+   2115,
+   "capture-model"
+  ],
+  "7038": [
+   2115,
+   "capture-model"
+  ],
+  "7039": [
+   2115,
+   "capture-model"
+  ],
+  "7041": [
+   2126,
+   "capture-model"
+  ],
+  "7042": [
+   2126,
+   "capture-model"
+  ],
+  "7043": [
+   2126,
+   "capture-model"
+  ],
+  "7044": [
+   2126,
+   "capture-model"
+  ],
+  "8203": [
+   2154,
+   "turkish-model"
+  ],
+  "9001": [
+   2101,
+   "capture-model"
+  ],
+  "9002": [
+   2105,
+   "capture-model"
+  ],
+  "9003": [
+   2101,
+   "capture-model"
+  ],
+  "9004": [
+   2119,
+   "turkish-model"
+  ],
+  "9005": [
+   2119,
+   "turkish-model"
+  ],
+  "9006": [
+   2116,
+   "capture-model"
+  ],
+  "9007": [
+   2101,
+   "capture-model"
+  ],
+  "9008": [
+   2119,
+   "turkish-model"
+  ],
+  "10101": [
+   2123,
+   "turkish-model"
+  ],
+  "10102": [
+   2123,
+   "turkish-model"
+  ],
+  "10103": [
+   2123,
+   "turkish-model"
+  ],
+  "10104": [
+   2123,
+   "turkish-model"
+  ],
+  "10105": [
+   2123,
+   "turkish-model"
+  ],
+  "10106": [
+   2123,
+   "turkish-model"
+  ],
+  "10107": [
+   2123,
+   "turkish-model"
+  ],
+  "10108": [
+   2123,
+   "turkish-model"
+  ],
+  "10109": [
+   2123,
+   "turkish-model"
+  ],
+  "10110": [
+   2123,
+   "turkish-model"
+  ],
+  "10111": [
+   2123,
+   "turkish-model"
+  ],
+  "10112": [
+   2123,
+   "turkish-model"
+  ],
+  "10113": [
+   2123,
+   "turkish-model"
+  ],
+  "10114": [
+   2123,
+   "turkish-model"
+  ],
+  "10115": [
+   2123,
+   "turkish-model"
+  ],
+  "10116": [
+   2123,
+   "turkish-model"
+  ],
+  "10117": [
+   2123,
+   "turkish-model"
+  ],
+  "10118": [
+   2123,
+   "turkish-model"
+  ],
+  "10119": [
+   2123,
+   "turkish-model"
+  ],
+  "10120": [
+   2123,
+   "turkish-model"
+  ],
+  "10121": [
+   2123,
+   "turkish-model"
+  ],
+  "10122": [
+   2123,
+   "turkish-model"
+  ],
+  "10123": [
+   2123,
+   "turkish-model"
+  ],
+  "10124": [
+   2123,
+   "turkish-model"
+  ],
+  "10125": [
+   2123,
+   "turkish-model"
+  ],
+  "10126": [
+   2123,
+   "turkish-model"
+  ],
+  "10127": [
+   2123,
+   "turkish-model"
+  ],
+  "10128": [
+   2123,
+   "turkish-model"
+  ],
+  "10129": [
+   2123,
+   "turkish-model"
+  ],
+  "10130": [
+   2123,
+   "turkish-model"
+  ],
+  "10131": [
+   2123,
+   "turkish-model"
+  ],
+  "10132": [
+   2123,
+   "turkish-model"
+  ],
+  "10133": [
+   2123,
+   "turkish-model"
+  ],
+  "10134": [
+   2123,
+   "turkish-model"
+  ],
+  "10135": [
+   2123,
+   "turkish-model"
+  ],
+  "10136": [
+   2123,
+   "turkish-model"
+  ],
+  "10137": [
+   2123,
+   "turkish-model"
+  ],
+  "10138": [
+   2123,
+   "turkish-model"
+  ],
+  "10139": [
+   2123,
+   "turkish-model"
+  ],
+  "10140": [
+   2123,
+   "turkish-model"
+  ],
+  "10141": [
+   2123,
+   "turkish-model"
+  ],
+  "10142": [
+   2123,
+   "turkish-model"
+  ],
+  "10143": [
+   2123,
+   "turkish-model"
+  ],
+  "10144": [
+   2123,
+   "turkish-model"
+  ],
+  "10145": [
+   2123,
+   "turkish-model"
+  ],
+  "10146": [
+   2123,
+   "turkish-model"
+  ],
+  "10147": [
+   2123,
+   "turkish-model"
+  ],
+  "10148": [
+   2123,
+   "turkish-model"
+  ],
+  "10149": [
+   2123,
+   "turkish-model"
+  ],
+  "10150": [
+   2123,
+   "turkish-model"
+  ],
+  "10151": [
+   2123,
+   "turkish-model"
+  ],
+  "10152": [
+   2123,
+   "turkish-model"
+  ],
+  "10153": [
+   2123,
+   "turkish-model"
+  ],
+  "10154": [
+   2123,
+   "turkish-model"
+  ],
+  "10155": [
+   2123,
+   "turkish-model"
+  ],
+  "10156": [
+   2123,
+   "turkish-model"
+  ],
+  "10157": [
+   2123,
+   "turkish-model"
+  ],
+  "10158": [
+   2123,
+   "turkish-model"
+  ],
+  "10159": [
+   2123,
+   "turkish-model"
+  ],
+  "10160": [
+   2123,
+   "turkish-model"
+  ],
+  "10161": [
+   2123,
+   "turkish-model"
+  ],
+  "10162": [
+   2123,
+   "turkish-model"
+  ],
+  "10163": [
+   2123,
+   "turkish-model"
+  ],
+  "10164": [
+   2123,
+   "turkish-model"
+  ],
+  "10165": [
+   2123,
+   "turkish-model"
+  ],
+  "10166": [
+   2123,
+   "turkish-model"
+  ],
+  "10167": [
+   2123,
+   "turkish-model"
+  ],
+  "10168": [
+   2123,
+   "turkish-model"
+  ],
+  "10169": [
+   2123,
+   "turkish-model"
+  ],
+  "10170": [
+   2123,
+   "turkish-model"
+  ],
+  "10171": [
+   2123,
+   "turkish-model"
+  ],
+  "10172": [
+   2123,
+   "turkish-model"
+  ],
+  "10173": [
+   2123,
+   "turkish-model"
+  ],
+  "10174": [
+   2123,
+   "turkish-model"
+  ],
+  "10175": [
+   2123,
+   "turkish-model"
+  ],
+  "10176": [
+   2123,
+   "turkish-model"
+  ],
+  "10177": [
+   2123,
+   "turkish-model"
+  ],
+  "10178": [
+   2123,
+   "turkish-model"
+  ],
+  "10179": [
+   2123,
+   "turkish-model"
+  ],
+  "10180": [
+   2123,
+   "turkish-model"
+  ],
+  "10401": [
+   2118,
+   "turkish-model"
+  ],
+  "10402": [
+   2118,
+   "turkish-model"
+  ],
+  "10403": [
+   2118,
+   "turkish-model"
+  ],
+  "10404": [
+   2118,
+   "turkish-model"
+  ],
+  "10405": [
+   2118,
+   "turkish-model"
+  ],
+  "10406": [
+   2118,
+   "turkish-model"
+  ],
+  "10407": [
+   2118,
+   "turkish-model"
+  ],
+  "10408": [
+   2118,
+   "turkish-model"
+  ],
+  "10409": [
+   2118,
+   "turkish-model"
+  ],
+  "10410": [
+   2118,
+   "turkish-model"
+  ],
+  "10411": [
+   2118,
+   "turkish-model"
+  ],
+  "10412": [
+   2118,
+   "turkish-model"
+  ],
+  "10413": [
+   2118,
+   "turkish-model"
+  ],
+  "10414": [
+   2118,
+   "turkish-model"
+  ],
+  "10415": [
+   2118,
+   "turkish-model"
+  ],
+  "10416": [
+   2118,
+   "turkish-model"
+  ],
+  "10417": [
+   2118,
+   "turkish-model"
+  ],
+  "10418": [
+   2118,
+   "turkish-model"
+  ],
+  "10419": [
+   2118,
+   "turkish-model"
+  ],
+  "10420": [
+   2118,
+   "turkish-model"
+  ],
+  "10421": [
+   2118,
+   "turkish-model"
+  ],
+  "10422": [
+   2118,
+   "turkish-model"
+  ],
+  "10423": [
+   2118,
+   "turkish-model"
+  ],
+  "10424": [
+   2118,
+   "turkish-model"
+  ],
+  "10425": [
+   2118,
+   "turkish-model"
+  ],
+  "10426": [
+   2118,
+   "turkish-model"
+  ],
+  "10427": [
+   2118,
+   "turkish-model"
+  ],
+  "10428": [
+   2118,
+   "turkish-model"
+  ],
+  "10429": [
+   2118,
+   "turkish-model"
+  ],
+  "10430": [
+   2118,
+   "turkish-model"
+  ],
+  "10431": [
+   2118,
+   "turkish-model"
+  ],
+  "10432": [
+   2118,
+   "turkish-model"
+  ],
+  "10433": [
+   2118,
+   "turkish-model"
+  ],
+  "10434": [
+   2118,
+   "turkish-model"
+  ],
+  "10435": [
+   2118,
+   "turkish-model"
+  ],
+  "10436": [
+   2118,
+   "turkish-model"
+  ],
+  "10437": [
+   2118,
+   "turkish-model"
+  ],
+  "10438": [
+   2118,
+   "turkish-model"
+  ],
+  "10439": [
+   2118,
+   "turkish-model"
+  ],
+  "10440": [
+   2118,
+   "turkish-model"
+  ],
+  "10441": [
+   2118,
+   "turkish-model"
+  ],
+  "10442": [
+   2118,
+   "turkish-model"
+  ],
+  "10443": [
+   2118,
+   "turkish-model"
+  ],
+  "10444": [
+   2118,
+   "turkish-model"
+  ],
+  "10445": [
+   2118,
+   "turkish-model"
+  ],
+  "10446": [
+   2118,
+   "turkish-model"
+  ],
+  "10447": [
+   2118,
+   "turkish-model"
+  ],
+  "10448": [
+   2118,
+   "turkish-model"
+  ],
+  "10449": [
+   2118,
+   "turkish-model"
+  ],
+  "10450": [
+   2118,
+   "turkish-model"
+  ],
+  "10451": [
+   2118,
+   "turkish-model"
+  ],
+  "10452": [
+   2118,
+   "turkish-model"
+  ],
+  "10453": [
+   2118,
+   "turkish-model"
+  ],
+  "10454": [
+   2118,
+   "turkish-model"
+  ],
+  "10455": [
+   2118,
+   "turkish-model"
+  ],
+  "10456": [
+   2118,
+   "turkish-model"
+  ],
+  "10457": [
+   2118,
+   "turkish-model"
+  ],
+  "10458": [
+   2118,
+   "turkish-model"
+  ],
+  "10459": [
+   2118,
+   "turkish-model"
+  ],
+  "10460": [
+   2118,
+   "turkish-model"
+  ],
+  "10461": [
+   2118,
+   "turkish-model"
+  ],
+  "10462": [
+   2118,
+   "turkish-model"
+  ],
+  "10463": [
+   2118,
+   "turkish-model"
+  ],
+  "10464": [
+   2118,
+   "turkish-model"
+  ],
+  "10465": [
+   2118,
+   "turkish-model"
+  ],
+  "10466": [
+   2118,
+   "turkish-model"
+  ],
+  "10467": [
+   2118,
+   "turkish-model"
+  ],
+  "10468": [
+   2118,
+   "turkish-model"
+  ],
+  "10469": [
+   2118,
+   "turkish-model"
+  ],
+  "10470": [
+   2118,
+   "turkish-model"
+  ],
+  "10471": [
+   2118,
+   "turkish-model"
+  ],
+  "10472": [
+   2118,
+   "turkish-model"
+  ],
+  "10473": [
+   2118,
+   "turkish-model"
+  ],
+  "10474": [
+   2118,
+   "turkish-model"
+  ],
+  "10475": [
+   2118,
+   "turkish-model"
+  ],
+  "10476": [
+   2118,
+   "turkish-model"
+  ],
+  "10477": [
+   2118,
+   "turkish-model"
+  ],
+  "10478": [
+   2118,
+   "turkish-model"
+  ],
+  "10479": [
+   2118,
+   "turkish-model"
+  ],
+  "10480": [
+   2118,
+   "turkish-model"
+  ],
+  "50001": [
+   2168,
+   "turkish-model"
+  ],
+  "50002": [
+   2154,
+   "turkish-model"
+  ],
+  "50006": [
+   2162,
+   "turkish-model"
+  ],
+  "50007": [
+   2108,
+   "capture-model"
+  ],
+  "50008": [
+   2109,
+   "capture-model"
+  ],
+  "50009": [
+   2173,
+   "turkish-model"
+  ],
+  "50013": [
+   2158,
+   "turkish-model"
+  ],
+  "50014": [
+   2182,
+   "turkish-model"
+  ],
+  "50019": [
+   2154,
+   "turkish-model"
+  ],
+  "50022": [
+   2168,
+   "turkish-model"
+  ],
+  "50023": [
+   2154,
+   "turkish-model"
+  ],
+  "50027": [
+   2162,
+   "turkish-model"
+  ],
+  "50028": [
+   2108,
+   "capture-model"
+  ],
+  "50029": [
+   2109,
+   "capture-model"
+  ],
+  "50031": [
+   2168,
+   "turkish-model"
+  ],
+  "50032": [
+   2154,
+   "turkish-model"
+  ],
+  "50036": [
+   2162,
+   "turkish-model"
+  ],
+  "50037": [
+   2108,
+   "capture-model"
+  ],
+  "50038": [
+   2109,
+   "capture-model"
+  ],
+  "50039": [
+   2173,
+   "turkish-model"
+  ],
+  "50043": [
+   2158,
+   "turkish-model"
+  ],
+  "50044": [
+   2182,
+   "turkish-model"
+  ],
+  "50049": [
+   2154,
+   "turkish-model"
+  ],
+  "50052": [
+   2168,
+   "turkish-model"
+  ],
+  "50053": [
+   2154,
+   "turkish-model"
+  ],
+  "50057": [
+   2162,
+   "turkish-model"
+  ],
+  "50058": [
+   2108,
+   "capture-model"
+  ],
+  "50059": [
+   2109,
+   "capture-model"
+  ],
+  "50061": [
+   2168,
+   "turkish-model"
+  ],
+  "50062": [
+   2154,
+   "turkish-model"
+  ],
+  "50066": [
+   2162,
+   "turkish-model"
+  ],
+  "50067": [
+   2108,
+   "capture-model"
+  ],
+  "50068": [
+   2109,
+   "capture-model"
+  ],
+  "50069": [
+   2173,
+   "turkish-model"
+  ],
+  "50073": [
+   2158,
+   "turkish-model"
+  ],
+  "50074": [
+   2182,
+   "turkish-model"
+  ],
+  "50079": [
+   2154,
+   "turkish-model"
+  ],
+  "50082": [
+   2168,
+   "turkish-model"
+  ],
+  "50083": [
+   2154,
+   "turkish-model"
+  ],
+  "50087": [
+   2162,
+   "turkish-model"
+  ],
+  "50088": [
+   2108,
+   "capture-model"
+  ],
+  "50089": [
+   2109,
+   "capture-model"
+  ],
+  "221378": [
+   2192,
+   "turkish-model"
+  ],
+  "221379": [
+   2250,
+   "turkish-model"
+  ]
+ }
+}

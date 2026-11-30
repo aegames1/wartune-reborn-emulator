@@ -40,6 +40,11 @@ from typing import Any
 
 from wartune_server.templates.repository import GameTemplates
 
+if __package__:
+    from .campaign_visuals import sprite_for
+else:
+    from campaign_visuals import sprite_for
+
 VERSIONS = Path("src/wartune_server/persistence/migrations/versions")
 CAPTURED = VERSIONS / "0098_masmorras_solo.json"
 OUT = VERSIONS / "0099_masmorras_geradas.json"
@@ -329,24 +334,50 @@ def stage(g: Gen, plan: dict[str, Any], plan_maps: list[str], maps: list[int], c
                              res=r["ResPath"], maxHp=live, initHp=live, hp=live)  # fmt: skip
                     h["skillId"] = [int(r["DefaultSkill"])] * len(h.get("skillId") or [1])
             out["battles"][str(_retarget(int(key), old, new))] = b
-        renamed = {g.pawns[o]["PawnName"]: p["PawnName"] for o, p in swap_p.items()}
         for n in entry.get("nodes", []):
             if n.get("level"):
                 n["level"] = max(1, n["level"] + delta)
             n["fightCapaity"] = round(n.get("fightCapaity", 0) * ratio)
-            if n["sonType"] in swap_p:
-                p = swap_p[n["sonType"]]
-                n["sonType"], n["nodeName"] = int(p["TemplateId"]), p["PawnName"]
-            elif g.family and (new_name := renamed.get(n["nodeName"])):
-                n["nodeName"] = new_name  # em grupo o sonType do nó não é o pawn (2126 "Scimitar Assassin" = 4024)
-            if n.get("heroTempId", -1) in swap_h:
-                r = swap_h[n["heroTempId"]]
+            # sonType is a map sprite, not a combat template ID. Derive the
+            # displayed pawn from the original named encounter, then use its
+            # replacement template. Don't rename unrelated story NPCs.
+            if n["masterType"] not in (41, 42):
+                continue
+            old_hero = n.get("heroTempId", -1)
+            if old_hero in swap_h:
+                r = swap_h[old_hero]
                 prefix = "[Elite] " if n["nodeName"].startswith("[Elite] ") else ""
                 n["heroTempId"], n["nodeName"] = int(r["TemplateId"]), prefix + r["TemplateName"]
+                sprite = sprite_for("hero", n["heroTempId"])
+                if sprite is not None:
+                    n["sonType"] = sprite
+                continue
+            if old_hero > 0 or n.get("resource") != 1 or not n.get("nodeName"):
+                continue
+            camp = n["campDataId"]
+            source = plan["battles"].get(str(_retarget(camp, new, old)), {})
+            candidates = {s["tempId"] for s in source.get("soldiers", [])
+                          if s["side"] == 2 and s["tempId"] in swap_p
+                          and g.pawns[s["tempId"]]["PawnName"] == n["nodeName"]}
+            if len(candidates) != 1:
+                continue
+            p = swap_p[next(iter(candidates))]
+            n["nodeName"] = p["PawnName"]
+            sprite = sprite_for("pawn", int(p["TemplateId"]))
+            if sprite is not None:
+                n["sonType"] = sprite
         repair_positions(entry, tiles)
         if "army" in entry:
+            # Unrelated noncombat NPCs retain their original identity; keep
+            # their original preload template as well as any battle replacement.
+            npc_heroes = {n["heroTempId"] for n in entry.get("nodes", [])
+                          if n["masterType"] not in (41, 42) and n.get("heroTempId", -1) > 0}
+            battle_heroes = {h["tempId"] for b in out["battles"].values()
+                             if b["map"] == new for h in b["heroes"]}
+            hero_ids = {int(swap_h[h]["TemplateId"]) if h in swap_h and h not in npc_heroes else h
+                        for h in entry["army"]["hero"]}
             entry["army"] = {
-                "hero": [int(swap_h[h]["TemplateId"]) if h in swap_h else h for h in entry["army"]["hero"]],
+                "hero": sorted(hero_ids | npc_heroes | battle_heroes),
                 "soldier": [int(swap_p[p]["TemplateId"]) if p in swap_p else p for p in entry["army"]["soldier"]],
             }
         out["maps"][str(new)] = entry
