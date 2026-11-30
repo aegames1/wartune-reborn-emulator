@@ -218,7 +218,10 @@ async def test_gancho_pvp_e_transporte(tmp_path: Path) -> None:
         assert _body(await a.idle(), MATCH, pb.MatchStateMsg).matchState is True
         a.client.send(20008)  # sem mudança, nada
         assert MATCH not in _codes(await a.idle())
-        clock.advance(3600)  # passou a hora
+        clock.advance(3600)  # 13h: a arena continua aberta
+        a.client.send(20008)
+        assert MATCH not in _codes(await a.idle())
+        clock.advance(3600)  # 14h: fechou
         a.client.send(20008)
         assert _body(await a.idle(), MATCH, pb.MatchStateMsg).matchState is False
         a.client.send(8535)  # transporte do chefe: sem resposta
