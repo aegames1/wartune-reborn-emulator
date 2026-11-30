@@ -82,6 +82,38 @@ async def test_dressing_room_saves_an_activated_look_on_the_worn_piece(tmp_path:
         assert sorted((f.template_id, f.is_switch) for f in saved.fashions) == [(CLOTH, True), (ROBES, False)]
 
 
+async def test_battle_hide_clothing_preserves_wings_and_stats(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        s = g.server.online.get(g.user_id)
+        assert s is not None and s.snapshot is not None and s.snapshot.leader is not None
+        snap = s.snapshot
+        leader = snap.leader
+        spec = {"player": {"livingId": 3, "pos": 4}}
+        snap.items.extend([
+            Item(g.user_id, tid, bag_type=BagType.HERO, object_id=leader.id, pos=pos)
+            for pos, tid in ((8, 1100101), (9, 1110101), (10, CLOTH), (11, 1090101))
+        ])
+        leader.hide_fashion = False
+        visible = player_hero(s, spec).msg
+        assert not visible.hide
+        assert visible.hairPath and visible.hatAvata == visible.hairPath
+        assert visible.fashionArmAvata and visible.fashionClothAvata and visible.wingAvata
+
+        leader.hide_fashion = True
+        hidden = player_hero(s, spec).msg
+        assert hidden.hide
+        assert not (hidden.hairPath or hidden.hatAvata or hidden.fashionArmAvata or hidden.fashionClothAvata)
+        assert hidden.wingAvata == visible.wingAvata
+        assert hidden.slotAvata == visible.slotAvata
+        assert hidden.clothAvate == visible.clothAvate
+        assert hidden.sp == visible.sp == 15
+        assert hidden.fightCapacity == visible.fightCapacity
+        assert hidden.maxHp == visible.maxHp
+
+        leader.hide_fashion = False
+        assert player_hero(s, spec).msg == visible
+
+
 async def test_fashion_rage_floor_and_pandora(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=19000) as g:
         s = g.server.online.get(g.user_id)

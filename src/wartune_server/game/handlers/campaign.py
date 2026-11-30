@@ -616,6 +616,9 @@ def player_hero(
     tpl_row = s.ctx.templates.get("GameHeroTemp", leader.template_id) or {}
     player = spec["player"]
     assert isinstance(player, dict)
+    # The combat client ignores HeroMsg.hide. Suppress clothing art on the wire,
+    # but keep wings and all equipment stats independent of the visibility toggle.
+    show_clothing = not leader.hide_fashion
     msg = pb.HeroMsg(
         heroId=leader.id,
         livingId=player["livingId"],
@@ -638,7 +641,7 @@ def player_hero(
         clothAvate=rules.cloth_avatar(snap, s.ctx.templates),
         cloakPath="",
         # The combat client reads hairPath for both equipment and fashion headgear, ignoring hatAvata.
-        hairPath=rules.avatar(snap, s.ctx.templates, rules.HAT),
+        hairPath=rules.avatar(snap, s.ctx.templates, rules.HAT) if show_clothing else "",
         captain=stats.total["ConatArmy"],
         res="",
         qteTime=0,
@@ -648,9 +651,9 @@ def player_hero(
         isShow=False,
         serverName=snap.server.name,
         wingAvata=rules.avatar(snap, s.ctx.templates, rules.WING),
-        hatAvata=rules.avatar(snap, s.ctx.templates, rules.HAT),
-        fashionArmAvata=rules.avatar(snap, s.ctx.templates, rules.FASHION_ARM),
-        fashionClothAvata=rules.avatar(snap, s.ctx.templates, rules.FASHION_CLOTH),
+        hatAvata=rules.avatar(snap, s.ctx.templates, rules.HAT) if show_clothing else "",
+        fashionArmAvata=rules.avatar(snap, s.ctx.templates, rules.FASHION_ARM) if show_clothing else "",
+        fashionClothAvata=rules.avatar(snap, s.ctx.templates, rules.FASHION_CLOTH) if show_clothing else "",
         hide=leader.hide_fashion,
         awake=leader.awake,
         livingId2=0,  # a batalha põe o livingId do mascote
