@@ -48,8 +48,12 @@ async def test_gerada_chega_ao_chefe(tmp_path: Path) -> None:
 def test_gerador_respeita_as_casas_da_captura() -> None:
     """Os nós capturados da 1201 já estão em casas andáveis do .titles: gerar a planta sobre ela não os move.
     Só a Elise do 1292 (129108, NPC da história) fica fora de casa andável: (82,72) vira (80,68)."""
-    from tools.gera_masmorras import CAPTURED, MULTI, Gen, stage
+    from tools.gera_masmorras import CAPTURED, MIRROR, MULTI, Gen, stage
     from wartune_server.templates.repository import GameTemplates
+
+    missing = [mid for mid in MULTI[1] if not (MIRROR / mid / f"{mid}.titles").exists()]
+    if missing:
+        pytest.skip(f"External terrain files missing for {missing}; set WARTUNE_MAPS_DIR")
 
     captured = json.loads(CAPTURED.read_text(encoding="utf-8"))
     g = Gen(GameTemplates.parse(TEMPLATES.read_bytes()))
