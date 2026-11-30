@@ -67,6 +67,11 @@ def in_base(team: int, pos: tuple[int, int]) -> bool:
 
 # mina (visto #1923-#2312): o carrinho sai no nó 3, a coleta é o nó 6 e o minério é o nó 9
 CART_NODE, PICK_NODE, ORE_NODE = 3, 6, 9
+CART_BODY = (
+    "Get Minecart| If you want to collect Amethyst, you'll need to bring a minecart! "
+    "A higher level minecart will yield "
+    "higher level rewards. (Adv. Minecarts are available daily from 19:30-20:00)"
+)  # (visto #1962)
 CARTS_ADV = 1  # quality do carrinho avançado (visto "You received a Adv. Minecart." e quality 1, #1956)
 # fora da janela o carrinho é o comum (CART_BODY: "Adv. Minecarts are available daily from 19:30-20:00");
 # TODO(inventado): quality 0 para ele
@@ -334,7 +339,8 @@ def mine_nodes() -> dict[int, dict[str, Any]]:
 
     nodes = [
         node(ORE_NODE, 91, 2351, ORE_POS, "Amethyst Ore"),
-        node(CART_NODE, 92, 2352, CART_POS, "Minecart Dispatcher"),  # TODO(inventado): tipo do carrinho
+        # PosType.COPY_HANDLER (61) sends 5125; FALL_CHEST (92) opens a local loot window.
+        {**node(CART_NODE, 61, 2352, CART_POS, "Minecart Dispatcher"), "param3": CART_BODY},
         node(PICK_NODE, 91, 2350, MINE_PICK_POS, "Amethyst Pile"),  # TODO(inventado): tipo da coleta
     ]
     return {n["campDataId"]: n for n in nodes}

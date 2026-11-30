@@ -67,11 +67,7 @@ ENTERED_TEXT = "Entered resource transport state. Movement speed is now decrease
 DELIVER_BODY = "Turn in resources to obtain points and honor. Continue?"
 FULL_HP = "You already have full HP, no need to recharge!"
 RESET_STARS, NO_STARS = 200, "Inadequate Star Points"  # idioma PvpMapRightView.reset / StarIconView.command01
-CART_BODY = (
-    "Get Minecart| If you want to collect Amethyst, you'll need to bring a minecart! "
-    "A higher level minecart will yield "
-    "higher level rewards. (Adv. Minecarts are available daily from 19:30-20:00)"
-)  # (visto #1962)
+CART_BODY = bf.CART_BODY
 CART_GOT, CART_HAS = "You received a Adv. Minecart.", "You already have a cart!"  # (visto #1955, #1966)
 CART_GOT_NORMAL = "You received a Minecart."
 SHARD_TEXT = "Battleground Treasure Shard"
@@ -588,7 +584,7 @@ async def arrive(s: GameSession, camp: int, node: dict[str, Any]) -> None:
     if c.warfield == bf.MINE:
         n = camp - bf.MINE * 100
         if n == bf.CART_NODE:  # o texto: fora das 19:30-20:00 o carrinho é o comum (``bf.CART_NORMAL``)
-            s.send(S_CONFIRM, pb.CampaignConfirmMsg(title="", body=CART_BODY, mapId=bf.MINE, nodeId=camp, type=2))
+            s.send(S_CONFIRM, pb.CampaignConfirmMsg(title="", body=CART_BODY, mapId=bf.MINE, nodeId=camp, type=5))
         elif n == bf.PICK_NODE and s.player_id in s.ctx.warfields.carts:
             s.send(S_MOVIE, pb.PlayerMovieMsg(movieTargetType=0, targetId=int(node["nodeId"]),
                                               movieType="COLLECTION", delay=0))  # fmt: skip

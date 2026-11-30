@@ -146,11 +146,24 @@ async def test_8633_mina_com_carrinho_e_coleta(tmp_path: Path) -> None:
         assert (tram.activeTime, tram.count, tram.multiple) == (15 * 60, 2, 2)
         enter = _body(got, 21, pb.RoomEnterMsg).player[0]  # 183522 #6034
         assert (enter.curPosX, enter.curPosY) == bf.START == (167, 183)
+        nodes = _body(got, 127, pb.CampaignNodeListMsg)
+        dispenser = next(n for n in nodes.node if n.nodeId == 3000003)
+        # 92 is FALL_CHEST, which never sends the arrival request from the Flash client.
+        assert (dispenser.masterType, dispenser.sonType, dispenser.resource) == (61, 2352, 2)
+        assert dispenser.param3 == warfield.CART_BODY
+        option, description = dispenser.param3.split("|", 1)
+        assert option == "Get Minecart" and description.strip()
         g.client.send(5125, pb.CampaignReqMsg(paraInt1=3000003, paraBool1=True))  # carrinho
-        assert _body(await g.idle(), 29, pb.CampaignConfirmMsg).mapId == bf.MINE
-        g.client.send(5033, pb.CampaignReqMsg(paraInt1=65, paraInt2=3000003, paraBool1=True))
+        dialog = _body(await g.idle(), 29, pb.CampaignConfirmMsg)
+        assert (dialog.mapId, dialog.nodeId, dialog.type) == (bf.MINE, dispenser.nodeId, 5)
+        assert dialog.body == dispenser.param3
+        # MineralDialogFrame uses the map and runtime node ID from the confirmation.
+        g.client.send(5033, pb.CampaignReqMsg(paraInt1=dialog.mapId, paraInt2=dialog.nodeId, paraBool1=False))
+        assert await g.idle() == []
+        assert g.user_id not in s.ctx.warfields.carts
+        g.client.send(5033, pb.CampaignReqMsg(paraInt1=dialog.mapId, paraInt2=dialog.nodeId, paraBool1=True))
         assert _texts(await g.idle()) == [warfield.CART_GOT]
-        g.client.send(5033, pb.CampaignReqMsg(paraInt1=65, paraInt2=3000003, paraBool1=True))
+        g.client.send(5033, pb.CampaignReqMsg(paraInt1=dialog.mapId, paraInt2=dialog.nodeId, paraBool1=True))
         assert _texts(await g.idle()) == [warfield.CART_HAS]
         g.client.send(5125, pb.CampaignReqMsg(paraInt1=3000006, paraBool1=True))  # coleta
         assert 143 in _codes(await g.idle())
