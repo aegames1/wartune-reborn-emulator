@@ -45,6 +45,7 @@ async def test_1_titulos_leem_contadores_e_rankings(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=30001, clock=FakeClock(NOW)) as g:
         s = _s(g)
         snap = _snap(s)
+        snap.character.grades = 30
         rows = list(s.ctx.templates.rows("AppellInfos"))
         wins = min((r for r in rows if r["CondtionType"] == titles.ARENA_WINS), key=lambda r: int(r["Para"]))
         top = next(r for r in rows if r["CondtionType"] == "15" and r["Para"] == "1")  # 1º no poder
@@ -243,6 +244,7 @@ async def test_15_titulos_de_ranking_proprio_chefe_e_lider(tmp_path: Path) -> No
     async with logged_in(tmp_path, novice=30001, clock=FakeClock(NOW)) as g:
         s = _s(g)
         snap = _snap(s)
+        snap.character.grades = 30
         rows = {(r["CondtionType"], r["Para"]): int(r["TemplateId"]) for r in s.ctx.templates.rows("AppellInfos")}
         honor, charm, blow, master = (
             rows[("13", "1")],
