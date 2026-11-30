@@ -34,10 +34,10 @@ def _count(snap: PlayerSnapshot, tid: int) -> int:
     return bag.count_of(snap, tid)
 
 
-# --- caixa com conteúdo pela descrição ---
+# --- caixa com conteúdo pelo catálogo ---
 
 
-async def test_caixa_206_abre_pela_descricao(tmp_path: Path) -> None:
+async def test_caixa_206_abre_pelo_catalogo(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=19000) as g:
         await _grade(g, 40)
         await _give(g, 2060044, 1, pos=20)  # Guild Treasure: "Contains: Mount Training Whip x30, Shadow Crystal x10."
@@ -57,17 +57,55 @@ async def test_caixa_206_abre_pela_descricao(tmp_path: Path) -> None:
         assert _count(me(g), 2060028) == 0
 
 
-def test_descricao_sem_lista_ou_nome_desconhecido_recusa(tmp_path: Path) -> None:
-    from types import SimpleNamespace
+async def test_reconstructed_material_packs(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = me(g)
+        await _grade(g, 40)
+        cases = [
+            (2060407, {208014: 200}),
+            (2060064, {2129500: 10}),
+            (2060488, {3250101: 6, 3260101: 6}),
+        ]
+        for tid, expected in cases:
+            before = {t: _count(snap, t) for t in expected}
+            pos = bag.free_positions(snap, g.server.services.clock.now())[-1]
+            await _give(g, tid, 3, pos=pos)
+            g.client.send(5006, pb.ItemUseMsg(pos=pos, count=2, bagType=1))
+            await g.until(83)
+            assert _count(snap, tid) == 1
+            assert {t: _count(snap, t) - before[t] for t in expected} == expected
+            # Finish the stack; its old slot is available for the rewards.
+            g.client.send(5006, pb.ItemUseMsg(pos=pos, count=1, bagType=1))
+            await g.until(83)
+            assert _count(snap, tid) == 0
 
-    from tests.game.test_batalha import _templates  # type: ignore[attr-defined]
-    from wartune_server.game.handlers.items import box_contents
+        souls = [3290101, 3290201, 3290301, 3290401, 3290501]
+        before_souls = sum(_count(snap, t) for t in souls)
+        pos = bag.free_positions(snap, g.server.services.clock.now())[-1]
+        await _give(g, 2060487, 10, pos=pos)
+        g.client.send(5006, pb.ItemUseMsg(pos=pos, count=10, bagType=1))
+        await g.until(83)
+        assert _count(snap, 2060487) == 0
+        assert sum(_count(snap, t) for t in souls) == before_souls + 10
 
-    s = SimpleNamespace(ctx=SimpleNamespace(templates=_templates()))
-    assert box_contents(s, "Contains special level rewards.") is None  # type: ignore[arg-type]
-    assert box_contents(s, "Click to receive one of the following: Lvl 1 or 2 Gem x1, 50 Vouchers") is None  # type: ignore[arg-type]
-    fixed = box_contents(s, "Contents: 300,000 Gold, Bullhorn (Large) x10.")  # type: ignore[arg-type]
-    assert fixed == ([(-100, 300000), (208002, 10)], False)
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert sum(_count(saved, t) for t in souls) == before_souls + 10
+
+
+async def test_container_full_inventory_keeps_unopened_pack(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = me(g)
+        now = g.server.services.clock.now()
+        pos = bag.free_positions(snap, now)[0]
+        before = (_count(snap, 3250101), _count(snap, 3260101))
+        await _give(g, 2060488, 1, pos=pos)
+        # Enchantment pack grants two different items; consuming it frees only one slot.
+        for free in bag.free_positions(snap, now):
+            await _give(g, GEM1, 1, pos=free)
+        g.client.send(5006, pb.ItemUseMsg(pos=pos, count=1, bagType=1))
+        await g.idle()
+        assert _count(snap, 2060488) == 1
+        assert (_count(snap, 3250101), _count(snap, 3260101)) == before
 
 
 # --- autoBuy da composição de pedras ---

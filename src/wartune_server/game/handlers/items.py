@@ -18,7 +18,7 @@ from ...protocol.messages import wartune_pb2 as pb
 from ...services import cash
 from ...services.ledger import item_entry
 from ...templates.repository import Row
-from .. import bag, buffs, daily, monsters, rewards, rules, social, space, taxas
+from .. import bag, buffs, container_rewards, daily, monsters, rewards, rules, social, space, taxas
 from .. import events as ev
 from ..builders import login as b
 from ..builders.army import castle_pawns
@@ -560,8 +560,7 @@ async def _use_copies(s: GameSession, item: Item, n: int, times: int) -> bool:
 
 async def _open_gem_box(s: GameSession, box: Item, row: Row, n: int) -> bool:
     """Caixa de pedras (``GEM_BOX_LEVELS``): uma pedra aleatória do nível por caixa, entre as 8 do
-    ``TransformInfos`` daquele nível. As outras caixas 206 têm o conteúdo só na descrição
-    (Property1 = o próprio id, sem tabela de drop nos templates) e são tratadas por _open_described."""
+    ``TransformInfos`` daquele nível. As outras caixas 206 usam o catálogo de recompensas do banco."""
     snap = s.snapshot
     assert snap is not None
     templates = s.ctx.templates
@@ -570,7 +569,7 @@ async def _open_gem_box(s: GameSession, box: Item, row: Row, n: int) -> bool:
         cards = _kit_cards(s, kits[str(box.template_id)], n)
         return cards is not None and await _box_items(s, box, n, cards)
     if box.template_id not in GEM_BOX_LEVELS:
-        return await _open_described(s, box, row, n)
+        return await _open_catalog_box(s, box, n)
     low, high = GEM_BOX_LEVELS[box.template_id]
     stones: dict[int, int] = {}
     for _ in range(n):
@@ -607,7 +606,8 @@ async def _box_items(s: GameSession, box: Item, n: int, stones: dict[int, int]) 
     snap = s.snapshot
     assert snap is not None
     templates, now = s.ctx.templates, s.ctx.clock.now()
-    if not bag.fits(snap, templates, stones.items(), now):
+    freed = int(n == box.count and 0 <= box.pos < bag.capacity(snap.character, now))
+    if not bag.fits(snap, templates, stones.items(), now, freed=freed):
         return False
     changed, gone = _consume(snap, box, n)
     got = [i for tid, count in stones.items() for i in bag.add(snap, templates, tid, count, now)]
@@ -625,70 +625,31 @@ async def _box_items(s: GameSession, box: Item, n: int, stones: dict[int, int]) 
     return True
 
 
-_NAMES: dict[int, dict[str, int]] = {}  # id(templates) -> nome normalizado -> TemplateId (o menor)
-_FIXED = re.compile(r"\b(?:Contents|Contains|containing):\s*", re.I)
-_ONE_OF = re.compile(r"one of the following(?: items| rewards)?:\s*", re.I)
-_MAYBE = re.compile(r"chance|may contain|random", re.I)
-_TOKEN = re.compile(r"^(?:(\d[\d,]*) (.+)|(.+?) ?[x×\*] ?(\d[\d,]*)|(.+))$")  # sem número: 1
-
-
-def _norm(name: str) -> str:
-    return re.sub(r"[.\s]+", " ", name).strip().lower()
-
-
-def _named(s: GameSession, name: str) -> int | None:
-    index = _NAMES.get(id(s.ctx.templates))
-    if index is None:
-        index = {}
-        for r in sorted(s.ctx.templates.rows("ItemTempInfos"), key=lambda r: abs(int(r["TemplateId"]))):
-            index.setdefault(_norm(r.get("TemplateName", "")), int(r["TemplateId"]))
-        _NAMES[id(s.ctx.templates)] = index
-    key = _norm(name)  # plural/singular: "Runestones", "Crypt Token" (o nome é "Crypt Tokens")
-    return index.get(key, index.get(key[:-1] if key.endswith("s") else key + "s"))
-
-
-def box_contents(s: GameSession, description: str) -> tuple[list[tuple[int, int]], bool] | None:
-    """O conteúdo de uma caixa 206 pela descrição inglesa (``ItemTempInfos.Description``): "Contents: 300,000 Gold,
-    Bullhorn (Large) x10, ..." (tudo) ou "one of the following: 10000 Gold, 2000 Daru, ..." (um, ``True``). Tudo ou
-    nada: um nome que não bate com um ``TemplateName`` (ou texto com "chance"/"May contain" fora da lista de um)
-    recusa a caixa (None)."""
-    one = _ONE_OF.search(description)
-    fixed = _FIXED.search(description)
-    if one is None and (fixed is None or _MAYBE.search(description)):
-        return None
-    start = (one or fixed).end()  # type: ignore[union-attr]
-    body = re.split(r"\.(?=\s+[A-Z]|\s*$)|\bUnlocks\b", description[start:])[0]  # "Lvl. 3" não fecha a frase
-    body = re.sub(r"([x×]\s?\d(?:[\d,]*\d)?)\s+(?=[A-Z\[])", r"\1, ", body)  # "Shard x5 Gold x100000" sem vírgula
-    goods: list[tuple[int, int]] = []
-    for part in re.split(r",(?!\d{3})\s*|\s+or\s+", body.strip().rstrip(".")):
-        m = _TOKEN.match(part.strip())
-        if m is None:
-            return None
-        count, name = (m[1], m[2]) if m[1] else (m[4], m[3]) if m[4] else ("1", m[5])
-        tid = _named(s, name)
-        if tid is None or (tid < 0 and tid not in CURRENCIES and tid != rewards.AMETHYST):
-            return None
-        goods.append((tid, int(count.replace(",", ""))))
-    return (goods, one is not None) if goods else None
-
-
-async def _open_described(s: GameSession, box: Item, row: Row, n: int) -> bool:
-    """Caixa 206 sem tabela de drop (Property1 = o próprio id): o conteúdo vem da descrição (``box_contents``).
-    "one of the following": TODO(inventado) sorteio uniforme entre as opções (a descrição não dá chance). Mochila
-    cheia: recusa com o aviso do pacote 298 (visto 215937 #585)."""
+async def _open_catalog_box(s: GameSession, box: Item, n: int) -> bool:
+    """Open a SonType 206 container using the reconstructed ID-based reward catalog."""
     snap = s.snapshot
     assert snap is not None
     templates, now, c = s.ctx.templates, s.ctx.clock.now(), snap.character
-    parsed = box_contents(s, row.get("Description", ""))
-    if parsed is None:
+    catalog = s.ctx.world.settings.get(container_rewards.key(box.template_id)) or {}
+    definition = catalog.get(str(box.template_id))
+    if definition is None:
+        s.log.info("container reward table missing", item=box.template_id)
         return False
-    options, one = parsed
-    drops: dict[int, int] = {}
-    for _ in range(n):
-        for tid, count in [random.choice(options)] if one else options:
-            drops[tid] = drops.get(tid, 0) + count
+
+    def known(tid: int) -> bool:
+        return tid != box.template_id and (
+            tid in CURRENCIES
+            or tid in (rewards.AMETHYST, rewards.EXP)
+            or (tid > 0 and templates.get("ItemTempInfos", tid) is not None)
+        )
+
+    drops = container_rewards.roll(definition, n, known)
+    if drops is None:
+        s.log.warning("invalid container reward table", item=box.template_id)
+        return False
     goods = [(t, k) for t, k in drops.items() if t > 0]
-    if not bag.fits(snap, templates, goods, now):
+    freed = int(n == box.count and 0 <= box.pos < bag.capacity(c, now))
+    if not bag.fits(snap, templates, goods, now, freed=freed):
         send(s, S_ALERT, pb.ChatChannelMsg(channel=7, encodeMsg="Inventory full, unable to retrieve item."))
         return False
     changed, gone = _consume(snap, box, n)  # antes de qualquer await

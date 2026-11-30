@@ -166,12 +166,14 @@ def fits(
     now: datetime,
     valid: int = 0,
     binds: bool = True,
+    *,
+    freed: int = 0,
 ) -> bool:
     """Cabe tudo na mochila (empilhando onde der)? ``goods`` = (templateId, quantidade), moedas ignoradas.
     ``valid`` > 0: item com validade, não entra nas pilhas que já existem (cada um tem o seu relógio).
     ``binds``: só empilha nas pilhas de mesmo vínculo (como o ``add``); (templateId, quantidade, vínculo) escolhe
-    o vínculo de cada um."""
-    free = len(free_positions(snap, now))
+    o vínculo de cada um. ``freed``: slots released by the same operation."""
+    free = len(free_positions(snap, now)) + freed
     room: dict[tuple[int, bool], int] = {}
     for tid, count, *own in goods:
         if tid < 0:
