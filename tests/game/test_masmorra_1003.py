@@ -134,7 +134,7 @@ async def test_perene_bone_so_cai_com_a_missao_190_aberta(tmp_path: Path) -> Non
         snap.quests.append(Quest(g.user_id, 190, datetime.now(UTC)))
         g.client.send(5125, pb.CampaignReqMsg(paraInt1=103103, paraBool1=True))
         await won(g)
-        assert rules.goods_count(snap, PERENE) == 2
+        assert rules.goods_count(snap, PERENE) == 3  # 103103 has three matching enemies
 
 
 async def test_mystery_box_gasta_a_chave_e_da_o_ouro(tmp_path: Path) -> None:
