@@ -5,6 +5,7 @@ from tests.game.test_shop import codes, me
 from wartune_server.domain.models import BagType, Item
 from wartune_server.game import campaign, rules
 from wartune_server.game.handlers.campaign import player_hero
+from wartune_server.game.handlers import fashion
 from wartune_server.protocol.messages import wartune_pb2 as pb
 
 CLOTH = 1120101  # Lover's Gown: roupa de moda (SonType 112, espaço 10), qualquer classe
@@ -69,12 +70,15 @@ async def test_dressing_room_saves_an_activated_look_on_the_worn_piece(tmp_path:
         g.client.send(8595, pb.FashionMsg(templateId=CLOTH))  # tipData03: é a vestida
         assert await g.idle() == []
 
+        cloth.random_skill = 8003
+        await g.server.services.characters.save(cloth)
         g.client.send(8595, pb.FashionMsg(templateId=ROBES))  # sem custo
         got = await g.until(115)
         assert codes(got) == [3, 150, 115] and cloth.template_id == ROBES
         assert pb.ItemMovedListMsg.FromString(got[-1].body).moved[0].item.templateId == ROBES
         saved = await g.server.services.characters.snapshot(g.user_id)
         assert [i.template_id for i in saved.items if i.id == cloth.id] == [ROBES]
+        assert next(i for i in saved.items if i.id == cloth.id).random_skill == 8003
         assert sorted((f.template_id, f.is_switch) for f in saved.fashions) == [(CLOTH, True), (ROBES, False)]
 
 
@@ -122,3 +126,43 @@ async def test_fashion_rage_floor_and_pandora(tmp_path: Path) -> None:
         assert player_hero(s, spec).msg.sp == 47
         cloth.bag_type = BagType.BAG
         assert player_hero(s, spec).msg.sp == 42
+
+
+async def test_fashion_synthesis_upgrades_and_rerolls(tmp_path: Path, monkeypatch) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = me(g)
+        templates = g.server.services.templates
+        snap.character.gold = 1000000
+        cloth = Item(g.user_id, CLOTH, bag_type=BagType.STORE, pos=0)
+        core = Item(g.user_id, fashion.WILDCARD, bag_type=BagType.STORE, pos=1, count=3)
+        snap.items.extend([cloth, core])
+        book = fashion.register(snap, templates, CLOTH)
+        await g.server.services.characters.save(snap.character, cloth, core, book)
+        monkeypatch.setattr(fashion.RNG, "randrange", lambda n: 0)
+        g.client.send(8594, pb.StoreReqMsg(operate=False))
+        result = pb.StoreRspMsg.FromString((await g.until(4487))[-1].body)
+        assert result.composeResult
+        upgraded = next(i for i in snap.items if i.bag_type == BagType.BAG and i.pos == result.pos)
+        assert fashion._level(templates, upgraded) == 2
+        assert core.count == 2
+        assert any(f.template_id == CLOTH for f in snap.fashions)
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert any(i.id == upgraded.id and fashion._level(templates, i) == 2 for i in saved.items)
+
+        # At maximum level, reroll without dropping the level.
+        upgraded.random_skills = fashion._fashion_skills(templates, upgraded.template_id, 9)
+        upgraded.bag_type, upgraded.pos = BagType.STORE, 0
+        await g.server.services.characters.save(upgraded)
+        g.client.send(8594, pb.StoreReqMsg(operate=False))
+        result = pb.StoreRspMsg.FromString((await g.until(4487))[-1].body)
+        assert result.composeResult
+        rerolled = next(i for i in snap.items if i.bag_type == BagType.BAG and i.pos == result.pos)
+        assert fashion._level(templates, rerolled) == 9
+
+
+async def test_fashion_upgrade_skill_families(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        templates = g.server.services.templates
+        for tid, expected in ((1100101, [6002]), (1110101, [7002]),
+                              (CLOTH, [8002]), (1090101, [5102, 5002])):
+            assert fashion._fashion_skills(templates, tid, 2) == expected
