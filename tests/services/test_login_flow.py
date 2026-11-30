@@ -160,7 +160,7 @@ async def test_registration_rules(env, keys) -> None:  # type: ignore[no-untyped
         ("com espaço", "invalid characters"),
         ("  ", "cannot be empty"),
     ]:
-        with pytest.raises(ValidationError, match=text):  # AddUserNameFrame: 4-12 bytes, ideograma vale 2
+        with pytest.raises(ValidationError, match=text):  # AddUserNameFrame: 2-12 bytes, ideograma vale 2
             await chars.register(RegistrationRequest(ids[1], bad, 1, 1, 1))
     with pytest.raises(ValidationError, match="classe"):
         await chars.register(RegistrationRequest(ids[1], "Valido", 1, 1, 9))
