@@ -21,7 +21,7 @@ def _board(got: list) -> pb.RewardFreshRspMsg:  # type: ignore[type-arg]
 async def test_offer_board_refresh_accept_and_pass(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=19000) as g:
         c = _snap(g).character
-        c.grades = 20
+        c.grades = 19
         g.client.send(8290, pb.RewardFreshReqMsg(isButton=False))
         board = _board(await g.until(4197))
         assert len(board.templateId) == 4 and list(board.isIsValid) == [1, 1, 1, 1] and board.freeTimes == 0
@@ -38,6 +38,17 @@ async def test_offer_board_refresh_accept_and_pass(tmp_path: Path) -> None:
         board = _board(await g.until(4197))
         assert c.gift_token == 0
         await g.idle()  # o 4152/83 do leed 15 (gasto de diamante) vem depois do 4197
+
+        # Use a known incomplete bounty; a randomly rolled client-only task can already be complete.
+        s = g.server.online.get(g.user_id)
+        assert s is not None
+        state = ev.state(_snap(g), "offer:list", s.ctx.clock.now())
+        data = json.loads(state.text)
+        data["ids"][1] = 24
+        state.text = json.dumps(data)
+        g.client.send(8290, pb.RewardFreshReqMsg(isButton=False))
+        board = _board(await g.until(4197))
+        assert board.templateId[1] == 24
 
         g.client.send(8288, pb.RewardAddedMsg(rewardId=1))
         got = await g.until(4197)
