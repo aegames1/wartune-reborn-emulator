@@ -24,6 +24,7 @@ FASHION_SONS = (rules.WING, rules.HAT, rules.FASHION_CLOTH, rules.FASHION_ARM)
 WILDCARD, CHARM = 208020, 208021  # "Fashion Core" (curinga) e "Good Luck Charm" (ItemTempInfos)
 IDENTIFY_RATES = (0, 20, 30, 40, 50, 60)  # (cliente) FashionModel.getSuccessRateForIdentityBook, por TransformId
 IDENTIFY_GRADE = 27  # (cliente) FashionSwitchItem: "BattleGuardView.needGrade" 27
+MAX_FASHION_LEVEL = 9
 COMPOSE_GOLD = 10000  # (cliente) FashionComposeView.needGold: (nível1 + nível2) x 10000
 # SkillTempInfos de atributo da moda identificada (SkillPropertyTempInfos AddType true): Strength (Power),
 # Intellect, Endurance (Physique) e Armor (Agility). Cada família tem 5 faixas de 5 estrelas (Grades 1 a 5)
@@ -131,6 +132,9 @@ async def fashion_switch(s: GameSession, msg: pb.FashionMsg) -> None:
     if not is_fashion(templates, msg.templateId) or not known or worn is None or worn.template_id == msg.templateId:
         s.log.info("8595 recusado", modelo=msg.templateId, vestida=worn.template_id if worn else None)
         return
+    skills = _fashion_skills(templates, worn.template_id, _level(templates, worn))
+    if skills:
+        worn.random_skills = skills
     worn.template_id = msg.templateId
     await s.ctx.characters.save(worn)
 
@@ -176,6 +180,16 @@ def _level(templates: GameTemplates, item: Item) -> int:
         row = templates.get("ItemTempInfos", item.template_id) or {}
         grade = _grade(templates, int((row.get("DefaultSkill") or "0").split(",")[0]))
     return grade or 0
+
+
+def _fashion_skills(templates: GameTemplates, template_id: int, level: int) -> list[int]:
+    """Use the original skill families in the appearance's DefaultSkill."""
+    row = templates.get("ItemTempInfos", template_id) or {}
+    defaults = [int(x) for x in (row.get("DefaultSkill") or "").split(",") if x.isdigit()]
+    skills = [sid - (_grade(templates, sid) or 0) + level for sid in defaults]
+    if not skills or any(_grade(templates, sid) != level for sid in skills):
+        return []
+    return skills
 
 
 def _appraisal_skill(templates: GameTemplates, cfg: dict[str, Any]) -> int:
@@ -261,7 +275,9 @@ def _compose_plan(
         return None
     levels = (_level(templates, a), _level(templates, b))
     gold = (levels[0] + levels[1]) * COMPOSE_GOLD
-    if 0 in levels or c.gold < gold:
+    if not all(1 <= level <= MAX_FASHION_LEVEL for level in levels) or c.gold < gold:
+        return None
+    if use_charm and not (levels[0] == levels[1] and 1 < levels[0] < MAX_FASHION_LEVEL):
         return None
     # (cliente) calculateNeedLuckyCharmCount: só a peça da 1ª célula conta, e asas custam 5 vezes
     charms = 2 ** (levels[0] - 2) * (5 if _son(templates, a.template_id) == rules.WING else 1) if levels[0] > 1 else 0
@@ -283,8 +299,7 @@ async def fashion_compose(s: GameSession, msg: pb.StoreReqMsg) -> None:
     """Composição na bancada (``FashionComposeView.doCompose``; 8594 sem peças: as posições 0 e 1 da bancada,
     ``BagType.STORE``, como a forja). Custo: ouro pelos níveis e, com ``operate`` (Good Luck Charm), as charms.
     Sucesso: uma moda aleatória do mesmo SonType, preferindo as que o herói veste (``bag.fits_hero``).
-    TODO(inventado): o que acontece na falha (aqui: as peças e o ouro somem, composeResult false) e o consumo de 5
-    curingas (o cliente só exige 5 na célula)."""
+    An unsuccessful upgrade retains the higher input level and still rerolls the appearance."""
     snap = s.snapshot
     assert snap is not None and snap.leader is not None
     c, templates, now = snap.character, s.ctx.templates, s.ctx.clock.now()
@@ -296,40 +311,46 @@ async def fashion_compose(s: GameSession, msg: pb.StoreReqMsg) -> None:
         send(s, S_FASHION_COMPOSE, pb.StoreRspMsg(composeResult=False, composeTemplateId=-1))
         return
     gold, charms, rate = plan
+    # Failed upgrades retain the higher input level; max-level pieces can reroll.
+    level = max(_level(templates, a), _level(templates, b))
+    upgraded = level < MAX_FASHION_LEVEL and RNG.randrange(100) < rate
+    result_level = level + int(upgraded)
+    fashion_son = _son(templates, next(i.template_id for i in (a, b) if i.template_id != WILDCARD))
+    pool = [r for r in templates.rows("ItemTempInfos")
+            if r.get("MasterType") == "1" and r.get("SonType") == fashion_son
+            and _fashion_skills(templates, int(r["TemplateId"]), result_level)]
+    fit = [r for r in pool if bag.fits_hero(snap, r, rules.job_type(c.job), c.sex)]
+    if not (fit or pool):
+        send(s, S_FASHION_COMPOSE, pb.StoreRspMsg(composeResult=False, composeTemplateId=-1))
+        return
+    product = int(RNG.choice(fit or pool)["TemplateId"])
+    if not bag.fits(snap, templates, [(product, 1)], now):
+        send(s, S_FASHION_COMPOSE, pb.StoreRspMsg(composeResult=False, composeTemplateId=-1))
+        return
     c.gold -= gold
     changed: list[Item] = []
     gone: list[Item] = []
-    fashion_son = _son(templates, next(i.template_id for i in (a, b) if i.template_id != WILDCARD))
     for item in (a, b):
         count = (5 if fashion_son == rules.WING else 1) if item.template_id == WILDCARD else 1
         (gone if bag.take_one(snap, item, count) else changed).append(item)
     charm_changed, charm_gone = bag.take(snap, CHARM, charms) if charms else ([], [])
-    won = RNG.randrange(100) < rate
-    got: list[Item] = []
-    product = -1
-    if won:
-        pool = [
-            r for r in templates.rows("ItemTempInfos") if r.get("MasterType") == "1" and r.get("SonType") == fashion_son
-        ]
-        fit = [r for r in pool if bag.fits_hero(snap, r, rules.job_type(c.job), c.sex)]
-        product = int(RNG.choice(fit or pool)["TemplateId"])
-        got = bag.add(snap, templates, product, 1, now)
-    book = register(snap, templates, product) if won and got and got[0].is_binds else None
+    got = bag.add(snap, templates, product, 1, now)
+    got[0].random_skills = _fashion_skills(templates, product, result_level)
+    book = register(snap, templates, product) if got[0].is_binds else None
     await s.ctx.characters.save(
         c, *changed, *got, *charm_changed, *([book] if book else []), delete=tuple(gone + charm_gone)
     )
     send(s, S_ITEMS, bag.moved(changed, s.player_id, empty=gone + charm_gone))
     castle_yield(s)
-    if won:
-        send(s, S_ITEMS, bag.moved(got, s.player_id))
+    send(s, S_ITEMS, bag.moved(got, s.player_id))
     send(
         s,
         S_FASHION_COMPOSE,
         pb.StoreRspMsg(
-            composeResult=won,
-            pos=got[0].pos if won else 0,
-            objectId=got[0].object_id if won else 0,
-            bagType=BagType.BAG if won else BagType.STORE,
+            composeResult=True,
+            pos=got[0].pos,
+            objectId=got[0].object_id,
+            bagType=BagType.BAG,
             composeTemplateId=product,
         ),
     )
