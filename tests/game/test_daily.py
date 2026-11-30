@@ -26,7 +26,7 @@ async def test_virada_das_5h_online_enche_energia_e_da_stamina(tmp_path: Path) -
         c.kills_normal, c.kills_boss = 5, 1  # abates de monstros dos Wilds de hoje
 
         g.client.send(20008)
-        assert codes(await g.idle()) == [4234]  # mesmo dia: só o relógio
+        assert codes(await g.idle()) == [4234, 4201]  # primeiro tick também sincroniza o estado da arena
 
         clock.advance(15 * HOUR + 59 * 60)  # 03:59 (fuso dos testes: UTC): ainda o dia 1; fora da invasão das 04:00
         g.client.send(20008)
