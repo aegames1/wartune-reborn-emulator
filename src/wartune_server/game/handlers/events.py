@@ -337,43 +337,39 @@ async def title_ranks(s: GameSession) -> None:
     snap = s.snapshot
     assert snap is not None
     server, me, now = snap.character.server_id, s.player_id, s.ctx.clock.now()
-    mine = []
-    for kind, value in titles.scores(snap, s.ctx.templates).items():
-        st = ev.state(snap, titles.RANK_KEYS[kind], now)
-        if st.value != value or st.id is None:
-            st.value, st.updated_at = value, now
-            mine.append(st)
-    if mine:
-        await s.ctx.characters.save(*mine)
+    from .. import leaderboards
+
+    board = await leaderboards.current(s.ctx.characters, s.ctx.guilds, server, s.ctx.clock,
+                                       s.ctx.templates, s.ctx.online, player_id=me)
+    own = board.player(me)
+    strong = leaderboards.ordered(board.entries, "power", board.gains)
+    job = rules.job_type(snap.character.job)
+    same = [e.character.id for e in strong if rules.job_type(e.character.job) == job]
 
     async def query(uow):  # type: ignore[no-untyped-def]
-        strong = await uow.characters.strongest(server, rankings.FIGHT_TOP)
         return (
-            strong,
             await uow.events.by_prefix(server, ag.KEY),
             await uow.events.by_prefix(server, fs.KEY),
-            (await uow.events.by_prefix(server, rankings.GEM_KEY)),
-            await uow.events.by_prefix(server, "rank:"),
+            await uow.events.by_prefix(server, rankings.GEM_KEY),
         )
 
-    strong, cross, fish, gems, ranks = await s.ctx.characters.read(query)
-    job = rules.job_type(snap.character.job)
-    same = [c.id for c in strong if rules.job_type(c.job) == job]
+    cross, fish, gems = await s.ctx.characters.read(query)
     gem_ids = [c for c, g in rankings.gem_weeks(gems, now) if g.week > 0]
     cross_ids = [c for c, _ in ag.ranked(cross, now, {})]
     pos = {
-        titles.POWER: _pos([c.id for c in strong], me),
+        titles.POWER: own.get("power", 0),
         titles.ARENA_RANK: await s.ctx.characters.arena_rank(me),
         titles.CROSS: _pos(cross_ids, me),
         titles.FISH: fs.position(fish, me, now),
         titles.GEMS: _pos(gem_ids, me),
     }
     pos |= dict.fromkeys((titles.POWER_ARCHER, titles.POWER_KNIGHT, titles.POWER_MAGE), _pos(same, me))
-    for kind, key in titles.RANK_KEYS.items():  # 0 pontos não entra no ranking; empate pelo id (o mais antigo)
-        rows = sorted(
-            (st for st in ranks if st.key == key and st.value > 0), key=lambda st: (-st.value, st.character_id)
-        )
-        pos[kind] = _pos([st.character_id for st in rows], me)
+    pos.update({
+        titles.HONOR_RANK: own.get("honor", 0),
+        titles.CHARM_RANK: own.get("charm", 0),
+        titles.MOUNT_RANK: own.get("soul", 0),
+        titles.SYLPH_RANK: own.get("pet", 0),
+    })
     s.title_ranks = pos
     if snap.character.grades >= titles.TITLE_LEVEL:
         await refresh_sylph_titles(s)

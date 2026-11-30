@@ -118,6 +118,7 @@ class Guilds:
     box: dict[int, list[ConsortiaItem]] = field(default_factory=lambda: defaultdict(list))
     # dados de quem está offline para as listas (atualizado no login/logout; online vale a sessão)
     profiles: dict[int, Character] = field(default_factory=dict)
+    ranking_powers: dict[int, int] = field(default_factory=dict)
     logout_at: dict[int, datetime] = field(default_factory=dict)
     reserved: set[str] = field(default_factory=set)  # nomes sendo criados (entre a checagem e o save)
     invasions: dict[int, Any] = field(default_factory=dict)  # guilda -> ``fam.Invasion`` (Invasores do 7501)
@@ -177,18 +178,20 @@ class Guilds:
     def grade_order(self, guild: Consortia) -> int:
         """Posição da guilda no servidor (``orderInfo.gradeOrder``, aba principal e ranking do m11). *Dedução*: nível,
         depois a riqueza total; o critério do oficial não está no cliente nem nos templates."""
-        key = (guild.levels, guild.total_offer)
-        return 1 + sum(1 for x in self.guilds.values() if (x.levels, x.total_offer) > key)
+        key = (guild.levels, guild.total_offer, -(guild.id or 0))
+        return 1 + sum(1 for x in self.guilds.values() if (x.levels, x.total_offer, -(x.id or 0)) > key)
 
     def fight_power(self, guild_id: int) -> int:
         """``fightPower``: soma do poder dos membros (dedução: 884460 para 99 membros no oficial #4944)."""
-        found = (self.profiles.get(m.character_id) for m in self.members_of(guild_id))
-        return sum(c.fighting_capacity for c in found if c is not None)
+        return sum(
+            self.ranking_powers.get(m.character_id, c.fighting_capacity if (c := self.profiles.get(m.character_id)) else 0)
+            for m in self.members_of(guild_id)
+        )
 
     def fight_order(self, guild: Consortia) -> int:
         """``orderInfo.fightPowerOrder``: posição pelo ``fightPower`` (a 1ª do oficial tinha 1 nos dois)."""
-        mine = self.fight_power(guild.id or 0)
-        return 1 + sum(1 for x in self.guilds.values() if self.fight_power(x.id or 0) > mine)
+        mine = (self.fight_power(guild.id or 0), -(guild.id or 0))
+        return 1 + sum(1 for x in self.guilds.values() if (self.fight_power(x.id or 0), -(x.id or 0)) > mine)
 
     def drop_guild(self, guild_id: int) -> list[object]:
         """Tira a guilda e tudo dela da memória; devolve as entidades para apagar."""

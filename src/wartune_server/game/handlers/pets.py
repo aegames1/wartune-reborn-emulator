@@ -178,6 +178,19 @@ def add_pet_gp(pet: Pet, templates: GameTemplates, gp: int, hero_grade: int) -> 
     pet.gp = min(pet.gp, _floor(steps, top + 1) or _floor(steps, top))
 
 
+def battle_rating(info: pb.PetInfoMsg) -> int:
+    """PetData.calculatefightPower, including equipped attack, defence and HP."""
+    strength = info.power * info.powerApti
+    intel = info.intel * info.intelApti
+    armor = info.armor * info.armorApti
+    return (
+        700 + 18 * strength // 10000 + 18 * intel // 10000
+        + 9 * (armor + strength) // 10000 + 9 * (armor + intel) // 10000
+        + info.bagAttack + info.bagMagicattack + info.bagDefence + info.bagMagicdefence
+        + info.maxHp // 5
+    )
+
+
 def pet_info(pet: Pet, templates: GameTemplates, equip: Sequence[Item] = ()) -> pb.PetInfoMsg:
     tpl = templates.get("PetTempInfos", pet.template_id) or {}
     msg = pb.PetInfoMsg(
@@ -213,6 +226,7 @@ def pet_info(pet: Pet, templates: GameTemplates, equip: Sequence[Item] = ()) -> 
     msg.maxHp = int(tpl.get("MaxHp", 0)) + 6 * msg.physi * pet.physi_apti // 1000 + msg.bagLiving
     for r in RESISTS:
         setattr(msg, f"{r}Resi", int(tpl.get(f"{r.capitalize()}Resi", 0)))
+    msg.fightingCapacity = battle_rating(msg)
     return complete(msg)
 
 

@@ -112,6 +112,16 @@ def player_info(s: GameSession, snap: PlayerSnapshot) -> pb.PlayerMsg:
     copies = snap.character.multi_copies(rules.copies_base(s.ctx.templates), now)  # o oficial não manda 4240 no login
     msg = b.player_msg(snap, fighting, now, rules.quest_bitmap(snap), copies, mine[0] if mine else None)
     events.fill_player(msg, snap, s.ctx.clock.now())
+    from .. import leaderboards
+
+    ranks = leaderboards.personal(s.ctx.online, snap.character.id or 0)
+    msg.gpOrder = ranks.get("gp", 0)
+    msg.order.fightCapacityOrder = ranks.get("power", 0)
+    msg.order.geste_Order = ranks.get("honor", 0)
+    msg.order.charm_Order = ranks.get("charm", 0)
+    msg.order.soulScore_Order = ranks.get("soul", 0)
+    s.last_ranking_order = (msg.gpOrder, msg.order.fightCapacityOrder, msg.order.geste_Order,
+                            msg.order.charm_Order, msg.order.soulScore_Order)
     msg.firstCharge = s.first_charge
     cfg = s.ctx.world.settings.get("arena_party") or {}
     amethyst = ev.peek(snap, rewards.AMETHYST_KEY)
@@ -196,6 +206,10 @@ async def socket_login(s: GameSession, msg: pb.LoginReqMsg) -> None:
     await refresh_first_charge(s, push=False)
     from ..titles import TITLE_LEVEL
 
+    from .. import leaderboards
+
+    await leaderboards.current(s.ctx.characters, s.ctx.guilds, snap.character.server_id, s.ctx.clock,
+                               s.ctx.templates, s.ctx.online, player_id=s.player_id)
     if snap.character.grades >= TITLE_LEVEL:
         await events.title_ranks(s)
     s.send(S_LOGIN_OK)

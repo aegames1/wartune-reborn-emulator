@@ -349,9 +349,16 @@ async def run(
             from . import leaderboards
 
             try:
-                entries, gains, towers = await leaderboards.collect(characters, server_id, clock, templates, online)
+                if online is None:
+                    entries, gains, towers = await leaderboards.collect(characters, server_id, clock, templates)
+                else:
+                    snapshot = await leaderboards.current(characters, guilds, server_id, clock, templates, online, force=True)
+                    entries, gains, towers = snapshot.entries, snapshot.gains, snapshot.towers
                 for name, body in leaderboards.build(entries, gains, towers, guilds, server_id, clock.now()).items():
-                    write(folder, name, body)
+                    try:
+                        write(folder, name, body)
+                    except Exception:
+                        log.exception("ranking file failed", arquivo=name, pasta=str(folder))
             except Exception:
                 log.exception("main rankings failed", pasta=str(folder))
         for name, build in files:

@@ -36,6 +36,7 @@ from .vehicles import Arena
 if TYPE_CHECKING:
     from .battle import Battle
     from .campaign import CampaignMap
+    from .leaderboards import RankingSnapshot
 
 log = structlog.get_logger(__name__)
 
@@ -78,6 +79,8 @@ class OnlinePlayers:
 
     def __init__(self) -> None:
         self._by_id: dict[int, GameSession] = {}
+        self.leaderboard_lock = asyncio.Lock()
+        self.leaderboard_snapshot: RankingSnapshot | None = None
 
     def __len__(self) -> int:
         return len(self._by_id)
@@ -177,6 +180,7 @@ class GameSession:
         self.serven_sent: bytes | None = None  # último 4638 mandado (handlers.events.refresh_serven)
         self.maze_first: dict[str, tuple[int, str]] = {}  # primeiro abate do 4205 por torre (handlers.tower)
         self.maze_order: dict[str, int] = {}  # order do 4205 por torre (Kind.key), calculada ao abrir (handlers.tower)
+        self.last_ranking_order: tuple[int, ...] | None = None
         self.title_ranks: dict[str, int] = {}  # posição nos rankings dos títulos (handlers.events.title_ranks)
         self.fish_pool: Any = None  # cardume da pesca (game.fishing.Pool), criado na primeira abertura
         self.fish_watch = 0  # dono da piscina que este jogador está vendo para ajudar (9507 op 6)

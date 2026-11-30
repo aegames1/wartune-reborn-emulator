@@ -237,9 +237,18 @@ async def _army_refresh(s: GameSession, now: datetime) -> None:
         from ..titles import TITLE_LEVEL
         from . import events
 
-        if s.snapshot is not None and s.snapshot.character.grades >= TITLE_LEVEL:
-            await events.title_ranks(s)
-            events.send_titles(s)
+        if s.snapshot is not None:
+            from .. import leaderboards
+
+            await leaderboards.current(s.ctx.characters, s.ctx.guilds, s.snapshot.character.server_id,
+                                       s.ctx.clock, s.ctx.templates, s.ctx.online, player_id=s.player_id)
+            if s.snapshot.character.grades >= TITLE_LEVEL:
+                await events.title_ranks(s)
+                events.send_titles(s)
+            ranks = leaderboards.personal(s.ctx.online, s.player_id)
+            order = tuple(ranks.get(key, 0) for key in ("gp", "power", "honor", "charm", "soul"))
+            if s.last_ranking_order != order:
+                _player(s)
         _army(s)
         send_king(s)
 
