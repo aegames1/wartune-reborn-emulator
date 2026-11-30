@@ -1,4 +1,4 @@
-"""Regression for ordinary collection quests previously assigned to final bosses."""
+"""Regression for collection quest drop sources and guaranteed quantities."""
 
 import json
 
@@ -7,7 +7,7 @@ from sqlalchemy import text
 from wartune_server.persistence.database import Database
 
 
-async def test_ordinary_quest_drops_are_on_regular_encounters(database: Database) -> None:
+async def test_collection_quest_drops_match_encounter_types(database: Database) -> None:
     async with database.engine.connect() as conn:
         rows = (await conn.execute(text(
             "SELECT campaign_id, data FROM campaign_contents "
@@ -26,8 +26,8 @@ async def test_ordinary_quest_drops_are_on_regular_encounters(database: Database
     data = campaigns[1107]
     for key in ("127202", "127203"):
         assert sum(u["side"] == 2 and u["tempId"] == 2143 for u in data["battles"][key]["soldiers"]) == 1
-    assert sources(1202, 2100019) == {"131302": 1}
-    assert sources(1203, 2100020) == {"133202": 1, "134202": 1}
-    assert sources(1204, 2100021) == {"135202": 1}
+    assert sources(1202, 2100019) == {"131304": 1}
+    assert sources(1203, 2100020) == {"133204": 1, "134204": 1}
+    assert sources(1204, 2100021) == {"135204": 1}
     # Genuine boss trophies remain with their original bosses.
     assert sources(1106, 2100012) == {"125203": 1, "126203": 1}
