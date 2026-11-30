@@ -153,7 +153,6 @@ async def test_registration_rules(env, keys) -> None:  # type: ignore[no-untyped
         await chars.register(RegistrationRequest(ids[0], "Outro", 1, 1, 1))
     for bad, text in [
         ("x", "too short"),
-        ("abc", "too short"),
         ("a" * 13, "too long"),
         ("龙龙龙龙龙龙龙", "too long"),
         ("<b>oi", "invalid characters"),
@@ -164,3 +163,6 @@ async def test_registration_rules(env, keys) -> None:  # type: ignore[no-untyped
             await chars.register(RegistrationRequest(ids[1], bad, 1, 1, 1))
     with pytest.raises(ValidationError, match="classe"):
         await chars.register(RegistrationRequest(ids[1], "Valido", 1, 1, 9))
+    # The current minimum is two characters; a valid short name must register.
+    short = await chars.register(RegistrationRequest(ids[1], "Ab", 1, 1, 1))
+    assert short.nickname == "Ab"
