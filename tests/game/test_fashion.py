@@ -2,7 +2,7 @@ from pathlib import Path
 
 from tests.game.harness import logged_in
 from tests.game.test_shop import codes, me
-from wartune_server.domain.models import BagType, Item
+from wartune_server.domain.models import BagType, FashionBook, Item
 from wartune_server.game import campaign, rules
 from wartune_server.game.handlers.campaign import player_hero
 from wartune_server.game.handlers import fashion
@@ -198,3 +198,79 @@ async def test_fashion_upgrade_skill_families(tmp_path: Path) -> None:
         for tid, expected in ((1100101, [6002]), (1110101, [7002]),
                               (CLOTH, [8002]), (1090101, [5102, 5002])):
             assert fashion._fashion_skills(templates, tid, 2) == expected
+
+
+def test_appraisal_skill_matches_slot_rank_and_stars(monkeypatch) -> None:
+    from types import SimpleNamespace
+    from wartune_server.templates.repository import GameTemplates
+
+    bases = {"111": 5200, "110": 5250, "109": 5300, "112": 5350}
+    templates = GameTemplates({
+        "ItemTempInfos": [
+            {"TemplateId": str(int(son) * 10000 + rank), "MasterType": "1",
+             "SonType": son, "TransformId": str(rank)}
+            for son in bases for rank in range(1, 6)
+        ],
+        "SkillTempInfos": [
+            {"TemplateId": str(base + offset), "Grades": str(offset % 5 + 1)}
+            for base in bases.values() for offset in range(25)
+        ],
+    })
+    for son, base in bases.items():
+        for rank in range(1, 6):
+            tid = int(son) * 10000 + rank
+            for stars in range(1, 6):
+                assert fashion._appraisal_skill(templates, tid, stars) == base + (rank - 1) * 5 + stars - 1
+
+    weapon = 1110001  # S rank
+    assert fashion._appraisal_skill(templates, weapon, 0) is None
+    assert fashion._appraisal_skill(templates, 1110006, 1) is None
+    monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [1])
+    assert fashion._roll_appraisal(templates, weapon, fashion.DEFAULT_FASHION, minimum=4) == 5203
+    monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [5])
+    assert fashion._roll_appraisal(templates, weapon, fashion.DEFAULT_FASHION, minimum=4) == 5204
+
+    legacy = [
+        FashionBook(1, weapon, appraisal_skill=5209),  # five-star A strength on S weapon
+        FashionBook(1, 1110002, appraisal_skill=5359),  # five-star armor on A weapon
+        FashionBook(1, 1100003, appraisal_skill=5202),  # three-star strength on B helmet
+        FashionBook(1, 1090004, appraisal_skill=0),  # unidentified
+        FashionBook(1, 1120005, appraisal_skill=5374),  # already correct
+    ]
+    snap = SimpleNamespace(fashions=legacy)
+    assert fashion.repair_appraisals(snap, templates) == legacy[:3]
+    assert [b.appraisal_skill for b in legacy] == [5204, 5209, 5262, 0, 5374]
+    assert fashion.repair_appraisals(snap, templates) == []
+
+
+async def test_refinement_never_loses_stars_and_stops_at_five(tmp_path: Path, monkeypatch) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = me(g)
+        templates = g.server.services.templates
+        row = templates.get("ItemTempInfos", CLOTH)
+        assert row is not None
+        cost = int(row["Property2"])
+        assert cost > 0
+        initial = fashion._appraisal_skill(templates, CLOTH, 4)
+        maximum = fashion._appraisal_skill(templates, CLOTH, 5)
+        assert initial is not None and maximum is not None
+        snap.character.grades = max(snap.character.grades, fashion.IDENTIFY_GRADE)
+        book = FashionBook(g.user_id, CLOTH, appraisal_skill=initial)
+        core = Item(g.user_id, fashion.WILDCARD, pos=0, count=cost * 3)
+        snap.fashions.append(book)
+        snap.items.append(core)
+        await g.server.services.characters.save(snap.character, book, core)
+
+        monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [1])
+        g.client.send(8781, pb.FashionMsg(templateId=CLOTH))
+        await g.until(4542)
+        assert book.appraisal_skill == initial and core.count == cost * 2
+        monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [5])
+        g.client.send(8781, pb.FashionMsg(templateId=CLOTH))
+        await g.until(4542)
+        assert book.appraisal_skill == maximum and core.count == cost
+        g.client.send(8781, pb.FashionMsg(templateId=CLOTH))
+        await g.until(4542)
+        assert book.appraisal_skill == maximum and core.count == cost
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert next(f.appraisal_skill for f in saved.fashions if f.template_id == CLOTH) == maximum
