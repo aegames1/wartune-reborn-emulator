@@ -28,6 +28,7 @@ from .. import bag, buffs, drops, events, outer_city, rewards, rules, space, tor
 from .. import campaign as cm
 from .. import maze as mz
 from ..battle import STATS, TEAM_POS, Battle, PlayerHero
+from ..campaign_routes import portal_target
 from ..builders import login as b
 from ..builders.army import castle_pawns
 from ..builders.player import item_moved, quest_update
@@ -1295,15 +1296,18 @@ async def _group_start(s: GameSession, room: Room, content: Mapping[str, Any], m
     states = [pb.PlayerreadyrspmsgPlayerReady(playerId=p, readyState=_ready_state(room, p)) for p in room.members]
     _to_room(s, room, S_READY, pb.PlayerReadyRspMsg(readyState=states))
     room.state = PLAYING
+    branch_targets: dict[int, int] = {}
     for pid in room.members:
         other = s.ctx.online.get(pid)
         if other is None or other.snapshot is None or other.battle is not None:
             continue
         if other.campaign is not None and not other.campaign.finished:
             continue
-        await _group_enter(
-            other, room, content, msg.paraInt2, not msg.paraBool1 if pid == room.master else pid in room.rewarded
-        )
+        use = not msg.paraBool1 if pid == room.master else pid in room.rewarded
+        if content.get("branch_portals"):
+            await _group_enter(other, room, content, msg.paraInt2, use, branch_targets=branch_targets)
+        else:
+            await _group_enter(other, room, content, msg.paraInt2, use)
     # (visto) 232017 #7687: depois da névoa, outro 21 com todos da sala no mapa (434 e 11)
     inside = [o for p in room.members if (o := s.ctx.online.get(p)) is not None and o.campaign is not None]
     for o in inside:
@@ -1328,7 +1332,10 @@ def mates(s: GameSession) -> list[GameSession]:
     return out
 
 
-async def _group_enter(s: GameSession, room: Room, content: Mapping[str, Any], cid: int, use: bool) -> None:
+async def _group_enter(
+    s: GameSession, room: Room, content: Mapping[str, Any], cid: int, use: bool,
+    *, branch_targets: dict[int, int] | None = None,
+) -> None:
     """Entrada de um da sala. (só turco: exp_kitabi #25-#40) 125 com a sala inteira (``roomState`` 3), 140, 21 com
     o lugar, 3, 150, 4903, 3 (a entrada gasta), 4165, 150, 150, 127, 130, 143, o 83 da poção e o 83 das entradas.
     Sem estamina (o aviso do cliente só fala das entradas). Sem entrada ou sem ``use``: entra sem prêmio
@@ -1349,6 +1356,8 @@ async def _group_enter(s: GameSession, room: Room, content: Mapping[str, Any], c
     if tower and use:  # as torres têm a entrada do dia delas, não a das masmorras em grupo
         use, tower_rows = torres.enter(snap, row, now)
     run = StageRun(cid, stage, maps, now, rewarded=use and (bool(tower) or count > 0))
+    if branch_targets is not None:
+        run.branch_targets = branch_targets
     if tower == torres.KING:
         run.shadows = await _king_shadows(s, int(row.get("DifficultyGrade") or 1))
     s.campaign = c = CampaignMap.enter_dungeon(content, maps[0], run)
@@ -1562,6 +1571,12 @@ async def _dungeon_arrive(s: GameSession, camp: int, node: dict[str, Any]) -> No
         c.pos = (destination["resetX"], destination["resetY"])
         return
     if (target := c.part("portals", camp)) is not None:
+        if isinstance(target, list):
+            if c.run is None:
+                return
+            target = portal_target(target, camp, c.run.maps, c.run.branch_targets)
+            if target is None:
+                return
         _send(s, S_NODE_STAND, pb.PlayerNodeStateMsg(mapId=c.map_id, nodeId=camp, isStand=True, armyId=s.player_id))
         assert c.content is not None
         if rows := _enter_dungeon(s, c.content, int(target), c.run, PORTAL_ENTER):
