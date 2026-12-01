@@ -655,13 +655,14 @@ async def _open_catalog_box(s: GameSession, box: Item, n: int) -> bool:
     if drops is None:
         s.log.warning("invalid container reward table", item=box.template_id)
         return False
-    goods = [(t, k) for t, k in drops.items() if t > 0]
+    unbound = set(definition.get("unbound", []))  # validated by roll
+    goods = [(t, k, t not in unbound) for t, k in drops.items() if t > 0]
     freed = int(n == box.count and 0 <= box.pos < bag.capacity(c, now))
     if not bag.fits(snap, templates, goods, now, freed=freed):
         send(s, S_ALERT, pb.ChatChannelMsg(channel=7, encodeMsg="Inventory full, unable to retrieve item."))
         return False
     changed, gone = _consume(snap, box, n)  # antes de qualquer await
-    got = [i for t, k in goods for i in bag.add(snap, templates, t, k, now)]
+    got = [i for t, k, binds in goods for i in bag.add(snap, templates, t, k, now, binds=binds)]
     point, gift = drops.pop(-400, 0), drops.pop(-500, 0)
     rewards.grant(snap, templates, [(t, k) for t, k in drops.items() if t < 0])
     ledger = cash.change(c, point, gift, "item", f"5006:{box.template_id}", now) if point or gift else None

@@ -54,3 +54,59 @@ def test_mixed_rewards_and_ranges(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("entry", [[1, 0, 1], [1, 2, 1], [1, 1, "2"], [1, 1]])
 def test_invalid_catalog_entries(entry: list[object]) -> None:
     assert container_rewards.roll({"fixed": [entry], "pools": []}, 1, lambda _: True) is None
+
+
+def test_tank_chest_reward_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    path = (
+        Path(__file__).parents[2]
+        / "src/wartune_server/persistence/migrations/versions/0177_tank_chests.json"
+    )
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    for tid, expected in (
+        ("2131009", [(3020008, 1), (3020009, 1), *[(3020010, n) for n in range(10, 16)]]),
+        ("2131010", [(3020010, n) for n in range(5, 10)]),
+    ):
+        definition = catalog[tid]
+        assert definition["fixed"] == []
+        assert definition["pools"][0]["options"] == [[item, n, n, 1] for item, n in expected]
+        for index, (item, n) in enumerate(expected):
+            monkeypatch.setattr(container_rewards.random, "choices", lambda options, **_: [options[index]])
+            assert container_rewards.roll(definition, 3, lambda _: True) == {item: 3 * n}
+    assert catalog["2131009"]["unbound"] == [3020008, 3020009]
+    assert not catalog["2131010"].get("unbound")
+    invalid = dict(catalog["2131009"], unbound=[-400])
+    assert container_rewards.roll(invalid, 1, lambda _: True) is None
+
+
+async def test_tank_chests_open_and_preserve_binding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.game.harness import logged_in
+    from tests.game.test_shop import me
+    from wartune_server.domain.models import Item
+    from wartune_server.protocol.messages import wartune_pb2 as pb
+
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = me(g)
+        snap.character.grades = 35
+        victory = Item(g.user_id, 2131009, pos=10, count=2)
+        failure = Item(g.user_id, 2131010, pos=11, count=1)
+        bound = Item(g.user_id, 3020008, pos=12, count=1, is_binds=True)
+        snap.items.extend((victory, failure, bound))
+        await g.server.services.characters.save(victory, failure, bound)
+        monkeypatch.setattr(container_rewards.random, "choices", lambda options, **_: [options[0]])
+
+        g.client.send(5006, pb.ItemUseMsg(pos=10, count=2, bagType=1))
+        await g.idle()
+        assert not any(i.template_id == 2131009 for i in snap.items)
+        assert sorted((i.is_binds, i.count) for i in snap.items if i.template_id == 3020008) == [
+            (False, 2), (True, 1)
+        ]
+
+        g.client.send(5006, pb.ItemUseMsg(pos=11, count=1, bagType=1))
+        await g.idle()
+        assert not any(i.template_id == 2131010 for i in snap.items)
+        assert sum(i.count for i in snap.items if i.template_id == 3020010 and i.is_binds) == 5
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert saved is not None
+        assert sorted((i.is_binds, i.count) for i in saved.items if i.template_id == 3020008) == [
+            (False, 2), (True, 1)
+        ]

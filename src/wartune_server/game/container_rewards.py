@@ -23,6 +23,7 @@ def roll(definition: Any, n: int, known: Callable[[int], bool]) -> dict[int, int
 
     fixed: [template ID, minimum count, maximum count]
     pools: chance [numerator, denominator], options [ID, min, max, weight]
+    Optional unbound: positive item IDs granted without binding (default: bound).
     Each successful pool selects exactly one option. Independent pools allow
     guaranteed rewards plus optional bonuses. All estimates carry provenance.
     """
@@ -30,6 +31,10 @@ def roll(definition: Any, n: int, known: Callable[[int], bool]) -> dict[int, int
         return None
     fixed, pools = definition.get("fixed"), definition.get("pools")
     if not isinstance(fixed, list) or not isinstance(pools, list) or not (fixed or pools):
+        return None
+
+    unbound = definition.get("unbound", [])
+    if not isinstance(unbound, list) or any(type(t) is not int or t <= 0 or not known(t) for t in unbound):
         return None
 
     def valid(entry: Any, length: int) -> bool:

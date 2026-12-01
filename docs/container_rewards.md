@@ -34,3 +34,12 @@ node tools/reconstruct_containers.mjs ../wartune_client/tables "aegames1/wartune
 Review changes against the audit. Add a new migration for corrections rather
 than changing the applied 0164 seed. Never run the reconstruction in the
 server's item-use handler.
+
+
+Migration 0177 adds Tank Trials Victory Chest (2131009) and Failure Chest
+(2131010) using the Turkish Flash descriptions. The English-only Tanks Mount
+Shard has no identifiable template or associated mount in the English client
+and is deliberately omitted. Each chest rolls one equally weighted listed
+outcome (official probabilities unknown). The optional `unbound` list marks
+item IDs that must be granted unbound; all other items keep the existing bound
+default. Blood and Healing Runestones are unbound in the Victory Chest.

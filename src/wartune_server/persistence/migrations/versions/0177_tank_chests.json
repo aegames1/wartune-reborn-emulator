@@ -1,0 +1,112 @@
+{
+  "2131009": {
+    "fixed": [],
+    "pools": [
+      {
+        "chance": [
+          1,
+          1
+        ],
+        "options": [
+          [
+            3020008,
+            1,
+            1,
+            1
+          ],
+          [
+            3020009,
+            1,
+            1,
+            1
+          ],
+          [
+            3020010,
+            10,
+            10,
+            1
+          ],
+          [
+            3020010,
+            11,
+            11,
+            1
+          ],
+          [
+            3020010,
+            12,
+            12,
+            1
+          ],
+          [
+            3020010,
+            13,
+            13,
+            1
+          ],
+          [
+            3020010,
+            14,
+            14,
+            1
+          ],
+          [
+            3020010,
+            15,
+            15,
+            1
+          ]
+        ]
+      }
+    ],
+    "unbound": [
+      3020008,
+      3020009
+    ],
+    "source": "Turkish Flash ItemTempInfos 2131009; English rune names resolved by IDs; equal weights estimated; unsupported English-only mount shard omitted"
+  },
+  "2131010": {
+    "fixed": [],
+    "pools": [
+      {
+        "chance": [
+          1,
+          1
+        ],
+        "options": [
+          [
+            3020010,
+            5,
+            5,
+            1
+          ],
+          [
+            3020010,
+            6,
+            6,
+            1
+          ],
+          [
+            3020010,
+            7,
+            7,
+            1
+          ],
+          [
+            3020010,
+            8,
+            8,
+            1
+          ],
+          [
+            3020010,
+            9,
+            9,
+            1
+          ]
+        ]
+      }
+    ],
+    "source": "Turkish Flash ItemTempInfos 2131010; equal weights estimated; unsupported English-only mount shard omitted"
+  }
+}
