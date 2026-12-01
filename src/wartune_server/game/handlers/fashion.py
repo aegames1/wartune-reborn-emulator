@@ -28,7 +28,7 @@ MAX_FASHION_LEVEL = 9
 COMPOSE_GOLD = 10000  # (cliente) FashionComposeView.needGold: (nível1 + nível2) x 10000
 # SkillTempInfos de atributo da moda identificada (SkillPropertyTempInfos AddType true): Strength (Power),
 # Intellect, Endurance (Physique) e Armor (Agility). Cada família tem 5 faixas de 5 estrelas (Grades 1 a 5)
-APPRAISAL_BASES = (5200, 5250, 5300, 5350)
+APPRAISAL_BASES = {rules.FASHION_ARM: 5200, rules.HAT: 5250, rules.WING: 5300, rules.FASHION_CLOTH: 5350}
 # TODO(inventado): valores sem captura nem cliente; ficam em game_settings["fashion"] e podem ser trocados
 DEFAULT_FASHION: dict[str, Any] = {
     "identify_stars": [40, 30, 15, 10, 5],  # pesos das estrelas 1 a 5 sorteadas na identificação
@@ -96,6 +96,7 @@ async def fashion_info(s: GameSession, _: object) -> None:
     snap = s.snapshot
     assert snap is not None
     books = activate(snap, s.ctx.templates)
+    books.extend(repair_appraisals(snap, s.ctx.templates))
     if books:
         await s.ctx.characters.save(*books)
     send(s, S_FASHION_BOOK, fashion_book(snap, s.ctx.templates))
@@ -192,11 +193,36 @@ def _fashion_skills(templates: GameTemplates, template_id: int, level: int) -> l
     return skills
 
 
-def _appraisal_skill(templates: GameTemplates, cfg: dict[str, Any]) -> int:
-    """Uma skill de atributo: estrelas pelos pesos, família de atributo e faixa ao acaso."""
-    stars = RNG.choices(range(1, 6), weights=cfg["identify_stars"])[0]
-    base = RNG.choice(APPRAISAL_BASES)
-    return RNG.choice([t for t in range(base, base + 25) if _grade(templates, t) == stars])
+def _appraisal_skill(templates: GameTemplates, template_id: int, stars: int) -> int | None:
+    """Clothing slot fixes the attribute; TransformId 1..5 fixes rank S..D."""
+    row = templates.get("ItemTempInfos", template_id) or {}
+    base = APPRAISAL_BASES.get(row.get("SonType", ""))
+    rank = int(row.get("TransformId") or 0)
+    if row.get("MasterType") != "1" or base is None or not 1 <= rank <= 5 or not 1 <= stars <= 5:
+        return None
+    skill = base + (rank - 1) * 5 + stars - 1
+    return skill if _grade(templates, skill) == stars else None
+
+
+def _roll_appraisal(templates: GameTemplates, template_id: int, cfg: dict[str, Any], minimum: int = 1) -> int | None:
+    stars = max(minimum, RNG.choices(range(1, 6), weights=cfg["identify_stars"])[0])
+    return _appraisal_skill(templates, template_id, stars)
+
+
+def repair_appraisals(snap: PlayerSnapshot, templates: GameTemplates) -> list[FashionBook]:
+    """Correct legacy random-family/rank rolls without changing earned stars."""
+    changed = []
+    for book in snap.fashions:
+        if not book.appraisal_skill:
+            continue
+        stars = _grade(templates, book.appraisal_skill)
+        if stars is None:
+            continue
+        skill = _appraisal_skill(templates, book.template_id, stars)
+        if skill is not None and skill != book.appraisal_skill:
+            book.appraisal_skill = skill
+            changed.append(book)
+    return changed
 
 
 @router.on(8781)
@@ -219,14 +245,19 @@ async def fashion_appraisal(s: GameSession, msg: pb.FashionMsg) -> None:
     if book.appraisal_skill:
         await _refresh(s, snap, book, int(row.get("Property2") or 0))
         return
-    if not 0 <= tr < len(IDENTIFY_RATES) or c.gold < cost:
+    if not 1 <= tr < len(IDENTIFY_RATES) or c.gold < cost or _appraisal_skill(templates, book.template_id, 1) is None:
         s.log.info("8781 recusado: ouro ou taxa", modelo=msg.templateId, ouro=c.gold, custo=cost)
         send(s, S_FASHION_BOOK, fashion_book(snap, templates))
         return
-    c.gold -= cost
     won = RNG.randrange(100) < IDENTIFY_RATES[tr]
-    if won:
-        book.appraisal_skill = _appraisal_skill(templates, _cfg(s))
+    skill = _roll_appraisal(templates, book.template_id, _cfg(s)) if won else None
+    if won and skill is None:
+        s.log.warning("8781 missing appraisal template", modelo=book.template_id)
+        send(s, S_FASHION_BOOK, fashion_book(snap, templates))
+        return
+    c.gold -= cost
+    if skill is not None:
+        book.appraisal_skill = skill
         await s.ctx.characters.save(c, book)
     else:
         await s.ctx.characters.save(c)
@@ -238,15 +269,21 @@ async def fashion_appraisal(s: GameSession, msg: pb.FashionMsg) -> None:
 
 async def _refresh(s: GameSession, snap: PlayerSnapshot, book: FashionBook, cores: int) -> None:
     """Refino da moda já identificada (cliente ``FashionSwitchItem``: "refreshContent", ``getCountForRefresh`` =
-    ``Property2`` Fashion Cores; com 5 estrelas, ``hasRefreshFull``, o cliente nem pede). Sorteia de novo a skill.
-    TODO(inventado): sempre acerta, a nova troca a antiga mesmo se for pior, e a resposta é só 115 e 4542."""
+    ``Property2`` Fashion Cores; com 5 estrelas, ``hasRefreshFull``, o cliente nem pede).
+    Keep the higher star result (post-2015 rule); a non-improving attempt still costs cores."""
     templates = s.ctx.templates
-    if _grade(templates, book.appraisal_skill) == 5 or cores <= 0 or bag.count_of(snap, WILDCARD) < cores:
+    stars = _grade(templates, book.appraisal_skill)
+    if stars is None or not 1 <= stars < 5 or cores <= 0 or bag.count_of(snap, WILDCARD) < cores:
         s.log.info("8781 refino recusado", modelo=book.template_id, nucleos=cores)
         send(s, S_FASHION_BOOK, fashion_book(snap, templates))
         return
+    skill = _roll_appraisal(templates, book.template_id, _cfg(s), minimum=stars)
+    if skill is None:
+        s.log.warning("8781 missing appraisal template", modelo=book.template_id)
+        send(s, S_FASHION_BOOK, fashion_book(snap, templates))
+        return
     changed, gone = bag.take(snap, WILDCARD, cores)
-    book.appraisal_skill = _appraisal_skill(templates, _cfg(s))
+    book.appraisal_skill = skill
     await s.ctx.characters.save(*changed, book, delete=tuple(gone))
     send(s, S_ITEMS, bag.moved(changed, s.player_id, empty=gone))
     send(s, S_FASHION_BOOK, fashion_book(snap, templates))
