@@ -361,10 +361,12 @@ class Battle:
         self._rage_procs: dict[int, dict[int, int]] = {}
         self._buff_seq = 0  # bufferId: 1, 2... por batalha (visto #1466 e #1484)
         self.units = self._units(player)
-        self._waves = _shuffled_waves(spec.get("reinforce", []))  # ondas de reforço que faltam
         self.layer = 1 if spec.get("trial") else 0  # andar da Spire (cliente ``BattleModel.trialLayer``)
-        if self.layer:  # a Spire não sorteia: os andares vão em ordem
+        if self.layer or spec.get("ordered_hero_waves"):
+            # Spire floors and explicitly linked boss forms retain source order.
             self._waves = [[dict(s) for s in w] for w in spec.get("reinforce", [])]
+        else:
+            self._waves = _shuffled_waves(spec.get("reinforce", []))
         self._wave = [u for u in self.units if u.side != PLAYER_SIDE]  # quem conta os turnos do pulo
         # cargas das Spire Runes (skill -> quantas), do ``HeroMsg.trials`` do jogador
         self.trials = {int(t.skillId): int(t.count) for t in player.msg.trials} if player is not None else {}
@@ -549,8 +551,11 @@ class Battle:
         for wave in self._waves:
             res = pb.ArmyResMsg(reinforceCount=len(self._waves) + 1, reinforceType=1)
             entry = res.loadRes.add(armyId=next(_WAVE_IDS))
-            entry.soldierTempId.extend(int(s["tempId"]) for s in wave)
-            entry.soldierSkill.extend(int(k) for s in wave for k in s.get("skillId", []))
+            if self.spec.get("ordered_hero_waves"):
+                entry.heroSkill.extend(int(k) for h in wave for k in h.get("skillId", []))
+            else:
+                entry.soldierTempId.extend(int(s["tempId"]) for s in wave)
+                entry.soldierSkill.extend(int(k) for s in wave for k in s.get("skillId", []))
             self.send(S_LOAD_RES, res)
 
     def _reinforce(self) -> bool:
@@ -568,9 +573,16 @@ class Battle:
             if not self._waves:
                 return False
         wave = self._waves.pop(0)
-        self._wave = [self._soldier(s) for s in wave]
+        if self.spec.get("ordered_hero_waves"):
+            self._wave = [self._npc("heroes", h) for h in wave]
+            # Include the defeated form in kill credit without mutating the
+            # original campaign spec or putting it in a late viewer's active formation.
+            self.spec = self.spec | {"heroes": [*self.spec.get("heroes", []), *wave]}
+            msg = _parse({"side": wave[0]["side"], "hero": wave}, pb.ReinforceMsg())
+        else:
+            self._wave = [self._soldier(s) for s in wave]
+            msg = _parse({"side": wave[0]["side"], "soldiers": wave}, pb.ReinforceMsg())
         self.units += self._wave
-        msg = _parse({"side": wave[0]["side"], "soldiers": wave}, pb.ReinforceMsg())
         if self.layer:  # (cliente) ReinforceHandler: trialLayer = reinforceWave
             self.layer += 1
             msg.reinforceWave = self.layer
@@ -655,7 +667,10 @@ class Battle:
         )
         for s in spec["soldiers"]:
             _parse(s, msg.soldiers.add())
+        phase_ids = {u.living_id for u in self._wave} if spec.get("ordered_hero_waves") else None
         for h in spec["heroes"]:
+            if phase_ids is not None and h["side"] != PLAYER_SIDE and h["livingId"] not in phase_ids:
+                continue
             _parse(h, msg.heros.add())
         for p in spec.get("pets", []):
             _parse(p, msg.pets.add())
