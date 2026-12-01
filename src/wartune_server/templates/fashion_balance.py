@@ -21,9 +21,12 @@ FAMILIES = {
 
 def appraisal_skill(item: Mapping[str, str], stars: int) -> int | None:
     family = FAMILIES.get(item.get("SonType", ""))
-    rank = int(item.get("TransformId") or 0)
-    if item.get("MasterType") != "1" or family is None or not 1 <= rank <= 5 or not 1 <= stars <= 5:
+    if item.get("MasterType") != "1" or family is None or not 1 <= stars <= 5:
         return None
+    rank = item.get("TransformId")
+    if rank not in ("1", "2", "3", "4", "5"):
+        return None
+    rank = int(rank)
     return family[0] + (rank - 1) * 5 + stars - 1
 
 
