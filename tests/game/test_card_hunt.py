@@ -371,3 +371,82 @@ async def test_legendary_kit_gives_one_epic_or_legendary_card(
         saved = await g.server.services.characters.snapshot(g.user_id)
         assert bag.count_of(saved, 2131023) == 0
         assert sum(bag.count_of(saved, i.template_id) for i in cards) == 2
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_tribal_totem_activation_preserves_suite_and_doubles_card_stats(tmp_path: Path, bulk: bool) -> None:
+    from wartune_server.game.handlers import systems
+
+    async with logged_in(tmp_path, novice=19000, clock=FakeClock(NOW)) as g:
+        snap = _snap(g)
+        snap.character.grades = 32
+        sy = snap.systems
+        assert sy is not None
+        templates = g.server.services.templates
+        sy.powcards = "10001:1:0:0,10002:1:0:0,10003:1:0:0,10012:1:0:0"
+        base = systems.camp_stats(snap, templates, 800)
+        other = systems.camp_stats(snap, templates, 802)
+        base_power_msg = systems.fight_add_msg(snap, templates)
+        assert base_power_msg is not None
+        base_power = {a.campType: a.add for a in base_power_msg.singlefightadd}
+        held = bag.add(snap, templates, 6000005, 2, NOW)
+        await g.server.services.characters.save(sy, *held)
+        if bulk:
+            g.client.send(9505, pb.PowCardReqMsg(op=2))
+        else:
+            g.client.send(5006, pb.ItemUseMsg(pos=held[0].pos, count=1, bagType=1))
+        got = await g.idle()
+        suites = pb.PowCardSuiteListMsg.FromString(_body(got, 4905)).suites
+        assert {s.suiteId for s in suites} == {1000, 1001}
+        taurens = next(s for s in suites if s.suiteId == 1000)
+        assert not taurens.bufInfos  # Three normal cards plus Totem are not a full set.
+        totem = next(c for c in taurens.cardInfos if c.tempId == 10005)
+        assert (totem.grade, totem.gp, totem.buf.sonType, totem.buf.bufId, totem.buf.percent) == (1, 0, 1006, 10005, 100)
+        assert systems.camp_stats(snap, templates, 800) == {k: v * 2 for k, v in base.items()}
+        assert systems.camp_stats(snap, templates, 802) == other
+        power = {a.campType: a.add for a in pb.PowcardFightAddMsg.FromString(_body(got, 4902)).singlefightadd}
+        assert base_power[800] * 2 <= power[800] <= base_power[800] * 2 + 1
+        assert power[802] == base_power[802]
+        assert bag.count_of(snap, 6000005) == 1
+
+        # A persisted pre-fix Totem uses the same safe serialization on login.
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert saved.systems is not None
+        assert 10005 in systems.cards(saved.systems)
+        assert {s.suiteId for s in systems.powcard_msg(saved, templates).suites} == {1000, 1001}
+
+        # An orange duplicate cannot be burned or leveled.
+        g.client.send(9505, pb.PowCardReqMsg(op=3))
+        await g.idle()
+        g.client.send(9505, pb.PowCardReqMsg(op=1, cardId=10005))
+        await g.idle()
+        assert bag.count_of(snap, 6000005) == 1
+        assert systems.cards(sy)[10005][:2] == [1, 0]
+
+
+def test_orange_card_resolution_and_bonus_are_generic() -> None:
+    from wartune_server.game.handlers import systems
+    from wartune_server.templates.repository import GameTemplates
+
+    # Synthetic additional orange card: not a claim about an original template ID.
+    templates = GameTemplates({
+        "PowcardTempInfos": [
+            {"TemplateId": "90001", "SuiteId": "-1"},
+            {"TemplateId": "90002", "SuiteId": "-1"},
+            {"TemplateId": "90003", "SuiteId": "1002"},
+        ],
+        "PowCardSuiteTemInfos": [{"TemplateId": "1002", "Template5": "90001"}],
+    })
+    assert systems.card_suite_id(templates, 90001) == 1002
+    assert systems.card_suite_id(templates, 90002) is None
+    assert systems.card_suite_id(templates, 90003) == 1002
+    msg = pb.PowCardSuiteListMsg()
+    for suite_id in (1000, 1002):
+        suite = msg.suites.add(suiteId=suite_id)
+        suite.cardInfos.add(tempId=suite_id + 10).buf.CopyFrom(pb.PowCardBufMsg(sonType=1004, bufId=suite_id))
+        suite.bufInfos.add(sonType=1004, bufId=suite_id + 100)
+        if suite_id == 1002:
+            suite.cardInfos.add(tempId=90001).buf.CopyFrom(pb.PowCardBufMsg(sonType=1006, percent=100))
+    assert [(buf.bufId, factor) for buf, factor in systems._card_stat_buffs(msg)] == [
+        (1000, 100), (1100, 100), (1002, 200), (1102, 100),
+    ]

@@ -727,15 +727,17 @@ async def _use_power_card(s: GameSession, item: Item, row: Row, n: int) -> bool:
     just received the 1st card, [coleção]." quando é a primeira da coleção, 83 "Card {nome} has been successfully
     activated!", 4905, 4902 e 3. O 111 é o primeiro dos dois textos. Só abre uma cópia, e só se a carta é nova; a
     repetida é recusada (fica na mochila para o op 3 do 9505 engolir)."""
-    from .systems import S_CAMP_BUFFS, cards, gain_cards, send_cards, store_cards
+    from .systems import S_CAMP_BUFFS, card_suite_id, cards, gain_cards, send_cards, store_cards
 
     snap = s.snapshot
     assert snap is not None
     templates = s.ctx.templates
     sy = rules.systems(snap)
     temp = int(row.get("Property1") or 0)
-    suite = int((templates.get("PowcardTempInfos", temp) or {}).get("SuiteId") or 0)
-    first = not any(int((templates.get("PowcardTempInfos", t) or {}).get("SuiteId") or 0) == suite for t in cards(sy))
+    suite = card_suite_id(templates, temp)
+    if suite is None:
+        return False
+    first = not any(card_suite_id(templates, t) == suite for t in cards(sy))
     n = 1  # gain_cards abre uma cópia por item
     copy = Item(item.character_id, item.template_id, count=n)
     if not gain_cards(sy, templates, [copy]):
