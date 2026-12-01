@@ -7,7 +7,7 @@ Regras da partida em ``game/vehicles.py``; fontes e o que é dedução em ``docs
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import structlog
 from google.protobuf.message import Message
@@ -43,6 +43,7 @@ BUSY = "Finish your current battle or map first."
 MAIL_TITLE = "Tank Trials"
 MAIL_TEXT = "Tank Trials rewards."  # (dedução) o cliente não tem o texto do correio
 TICK = 1.0  # segundos entre os tiques das partidas
+RETURN_GRACE = timedelta(seconds=30)  # 8610 tardio após o 4514
 
 log = structlog.get_logger(__name__)
 
@@ -232,6 +233,7 @@ async def match_up(ctx: GameContext) -> None:
             if o is None or tank is None:
                 match.seats.pop(pid, None)
                 continue
+            o.vehicle_return_until = None
             space.leave(o)
             created = pb.RoomCreatedMsg(createdType=ROOM_ENTER)
             created.room.campaignId = vh.CAMPAIGN
@@ -284,13 +286,21 @@ async def tick_all(ctx: GameContext) -> None:
 async def settle(ctx: GameContext, match: vh.Match, now: datetime) -> None:
     """Fim da partida: 4514 (``Match.finish``), a EXP e os pontos do tanque no personagem, os baús pelo correio e o
     4515 novo (``isFirst`` false). Uma vez por janela por jogador."""
+    if match.over:
+        return
     arena = ctx.vehicles
     if match in arena.matches:
         arena.matches.remove(match)
     win = vh.window(ctx.templates, match.start)
     winner = match.winner()
-    won = [t.player_id for t in match.tanks.values() if winner in (t.team, vh.BOTH)]  # finish limpa os tanques
+    participants = list(match.tanks)  # finish limpa os tanques
+    won = [t.player_id for t in match.tanks.values() if winner in (t.team, vh.BOTH)]
     rewards = match.finish(arena.rewarded.setdefault(win[0] if win is not None else match.start, set()))
+    # 4514 fecha os listeners da cena VEHICLE; a volta local pode falhar se o modelo da cidade foi descartado.
+    # Recria a cidade para TODOS, inclusive quem já ganhou o prêmio nesta janela, antes de qualquer await.
+    for pid in participants:
+        if (o := ctx.online.get(pid)) is not None and o.snapshot is not None:
+            _return_to_city(o, now)
     for reward in rewards:
         o = ctx.online.get(reward.player_id)
         if o is None or o.snapshot is None:
@@ -342,13 +352,32 @@ def _match(s: GameSession) -> vh.Match | None:
     return m if m is not None and s.player_id in m.tanks else None
 
 
+def _return_to_city(s: GameSession, now: datetime) -> None:
+    s.vehicle_return_until = now + RETURN_GRACE
+    space.back(s)
+
+
 @router.on(8610)
 async def vehicle_exit(s: GameSession, _: object) -> None:
-    """Voltar (``VehicleSocketOutManager.sendReturnCampaignRoom``): o cliente sai sozinho em 0,5 s."""
+    """Voltar (8610): também recupera uma saída recente quando a partida já foi destruída."""
+    now = s.ctx.clock.now()
     if _match(s) is None:
-        s.log.info("8610 fora da batalha de veículos")
+        until = s.vehicle_return_until
+        s.vehicle_return_until = None  # recuperação única, não renova a janela
+        if (
+            until is not None
+            and now <= until
+            and not _busy(s)
+            and s.ctx.rooms.of(s.player_id) is None
+            and not s.ctx.vehicles.queued(s.player_id)
+            and s.ctx.vehicles.match_of(s.player_id) is None
+        ):
+            space.back(s)
+        else:
+            s.log.info("8610 fora da batalha de veículos")
         return
     await leave_vehicle(s)
+    _return_to_city(s, now)
     await match_up(s.ctx)  # o lugar que abriu
 
 

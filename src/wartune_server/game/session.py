@@ -169,6 +169,7 @@ class GameSession:
         self.outer_caches_at = datetime.min.replace(tzinfo=UTC)
         self.pet_offer: dict[int, int] = {}
         self.vehicle_open: bool | None = None  # último 4512 mandado (o 20008 manda de novo se mudou)
+        self.vehicle_return_until: datetime | None = None  # recuperação de uma saída recente do Tank Trials
         self.match_open: bool | None = None  # último estado do PvP (4201); o 20008 manda quando muda
         self.boss_states: dict[int, int] | None = None  # último 4182 mandado (o 20008 manda de novo se mudou)
         self.war_states: tuple[tuple[int, int], ...] | None = None  # último 4248 (campos; o 20008 manda se mudou)

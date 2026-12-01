@@ -235,12 +235,73 @@ async def test_quick_play_enters_the_tank_scene(tmp_path: Path) -> None:
         got = await b.idle()
         assert [p.code for p in got if p.code in (4523, 4514, 4515)] == [4523, 4514, 4515]
         assert ctx.vehicles.matches == []
+        assert [p.code for p in got if p.code in (4514, 4595, 4606)] == [4514, 4595, 4606]
+        assert [p.code for p in await a.idle() if p.code in (4523, 4595, 4606)] == [4523, 4595, 4606]
         mails = await ctx.characters.read(lambda uow: uow.mails.by_receiver(b.user_id))
         annexes = await ctx.characters.read(lambda uow: uow.mails.annexes([m.id or 0 for m in mails]))
         assert {(x.template_id, x.count) for x in annexes} == {
             (vh.VICTORY, 1),
             (vh.RUNESTONE, vh.MATCH_RULES["runestones"]),
         }
+        task = ctx.vehicles.task
+        if task is not None:
+            task.cancel()  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("ending", ["time", "lead", "tie", "rewarded"])
+async def test_tank_settlement_returns_both_players(tmp_path: Path, ending: str) -> None:
+    clock = FakeClock(OPEN)
+    async with logged_in(tmp_path, novice=19000, clock=clock) as a:
+        b = await a.join("bruxa")
+        await a.idle()
+        sa = a.server.online.get(a.user_id)
+        sb = a.server.online.get(b.user_id)
+        assert sa is not None and sa.snapshot is not None
+        assert sb is not None and sb.snapshot is not None
+        for s in (sa, sb):
+            s.snapshot.character.grades = vh.MIN_LEVEL
+        a.client.send(8608)
+        await a.idle()
+        b.client.send(8608)
+        await a.idle()
+        await b.idle()
+        ctx = sa.ctx
+        match = ctx.vehicles.match_of(a.user_id)
+        assert match is not None and set(match.tanks) == {a.user_id, b.user_id}
+        assert sa.space_pos is None and sb.space_pos is None
+
+        team = match.tanks[a.user_id].team
+        if ending == "tie":
+            expected = vh.BOTH
+        else:
+            expected = team
+            match.scores[team] = vh.LEAD_END if ending == "lead" else 500
+        if ending == "rewarded":
+            ctx.vehicles.rewarded.setdefault(OPEN, set()).update((a.user_id, b.user_id))
+        if ending != "lead":
+            clock.advance((match.end - clock.now()).total_seconds())
+        await vehicle.tick_all(ctx)
+        assert ctx.vehicles.matches == []
+        for g, s in ((a, sa), (b, sb)):
+            got = await g.idle()
+            assert [p.code for p in got if p.code in (4514, 4595, 4606)] == [4514, 4595, 4606]
+            [result] = [pb.VehicleCampaignDetailMsg.FromString(p.body) for p in got if p.code == 4514]
+            assert result.winner == expected
+            assert s.space_pos is not None
+            assert s.vehicle_return_until is not None
+            if ending == "rewarded":
+                assert not any(line.awardSum or line.playerExp or line.ladderSum for line in result.scroeList)
+                assert not any(p.code == 4515 for p in got)
+
+        # A late exit is handled even though the match no longer exists, once only.
+        a.client.send(8610)
+        assert [p.code for p in await a.idle() if p.code in (4595, 4606)] == [4595, 4606]
+        a.client.send(8610)
+        assert not any(p.code in (4595, 4606) for p in await a.idle())
+        clock.advance(vehicle.RETURN_GRACE.total_seconds() + 1)
+        b.client.send(8610)
+        assert not any(p.code in (4595, 4606) for p in await b.idle())
+
         task = ctx.vehicles.task
         if task is not None:
             task.cancel()  # type: ignore[attr-defined]
