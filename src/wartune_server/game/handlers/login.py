@@ -185,6 +185,9 @@ async def socket_login(s: GameSession, msg: pb.LoginReqMsg) -> None:
 
     s.army_tick = army_tick(now)  # o login já manda 150/4434: o periódico só na próxima janela
     changed = castle.ensure(snap, s.ctx.templates, now)
+    from .fashion import repair_appraisals  # fashion -> player -> login
+
+    changed.extend(repair_appraisals(snap, s.ctx.templates))
     # o dia vira antes do PlayerMsg (stamina, energia e attackLeftCount já do dia) e grava junto: senão o 8224
     # recarrega o arena do banco com o dia de ontem
     changed.extend(daily.roll(snap, s.ctx.templates, now, s.ctx.world.settings))
