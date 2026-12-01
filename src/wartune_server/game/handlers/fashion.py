@@ -10,6 +10,7 @@ from typing import Any
 from ...domain.models import BagType, FashionBook, Item, PlayerSnapshot
 from ...protocol.messages import wartune_pb2 as pb
 from ...templates.repository import GameTemplates
+from ...templates.fashion_balance import STAR_COST, appraisal_skill
 from .. import bag, rules, space
 from ..builders.player import fashion_book
 from ..castle import castle_yield
@@ -22,16 +23,11 @@ S_APPEARANCE, S_FASHION_COMPOSE, S_FASHION_BOOK, S_ALERT = 149, 4487, 4542, 111
 HIDE, SHOW = 1, 2  # HeroHideFashionReqMsg.hide; 0 = só pedir a aparência (sendChangeHeroInfo)
 FASHION_SONS = (rules.WING, rules.HAT, rules.FASHION_CLOTH, rules.FASHION_ARM)
 WILDCARD, CHARM = 208020, 208021  # "Fashion Core" (curinga) e "Good Luck Charm" (ItemTempInfos)
-IDENTIFY_RATES = (0, 20, 30, 40, 50, 60)  # (cliente) FashionModel.getSuccessRateForIdentityBook, por TransformId
 IDENTIFY_GRADE = 27  # (cliente) FashionSwitchItem: "BattleGuardView.needGrade" 27
 MAX_FASHION_LEVEL = 9
 COMPOSE_GOLD = 10000  # (cliente) FashionComposeView.needGold: (nível1 + nível2) x 10000
-# SkillTempInfos de atributo da moda identificada (SkillPropertyTempInfos AddType true): Strength (Power),
-# Intellect, Endurance (Physique) e Armor (Agility). Cada família tem 5 faixas de 5 estrelas (Grades 1 a 5)
-APPRAISAL_BASES = {rules.FASHION_ARM: 5200, rules.HAT: 5250, rules.WING: 5300, rules.FASHION_CLOTH: 5350}
 # TODO(inventado): valores sem captura nem cliente; ficam em game_settings["fashion"] e podem ser trocados
 DEFAULT_FASHION: dict[str, Any] = {
-    "identify_stars": [40, 30, 15, 10, 5],  # pesos das estrelas 1 a 5 sorteadas na identificação
     "compose_rates": [60, 40, 20, 5],  # % de acerto da composição pela diferença de nível: 0, 1, 2 e 3+
     "compose_charm_rate": 100,  # % com a Good Luck Charm (o cliente só diz "Excellent")
 }
@@ -195,18 +191,8 @@ def _fashion_skills(templates: GameTemplates, template_id: int, level: int) -> l
 
 def _appraisal_skill(templates: GameTemplates, template_id: int, stars: int) -> int | None:
     """Clothing slot fixes the attribute; TransformId 1..5 fixes rank S..D."""
-    row = templates.get("ItemTempInfos", template_id) or {}
-    base = APPRAISAL_BASES.get(row.get("SonType", ""))
-    rank = int(row.get("TransformId") or 0)
-    if row.get("MasterType") != "1" or base is None or not 1 <= rank <= 5 or not 1 <= stars <= 5:
-        return None
-    skill = base + (rank - 1) * 5 + stars - 1
-    return skill if _grade(templates, skill) == stars else None
-
-
-def _roll_appraisal(templates: GameTemplates, template_id: int, cfg: dict[str, Any], minimum: int = 1) -> int | None:
-    stars = max(minimum, RNG.choices(range(1, 6), weights=cfg["identify_stars"])[0])
-    return _appraisal_skill(templates, template_id, stars)
+    skill = appraisal_skill(templates.get("ItemTempInfos", template_id) or {}, stars)
+    return skill if skill is not None and _grade(templates, skill) == stars else None
 
 
 def repair_appraisals(snap: PlayerSnapshot, templates: GameTemplates) -> list[FashionBook]:
@@ -227,65 +213,27 @@ def repair_appraisals(snap: PlayerSnapshot, templates: GameTemplates) -> list[Fa
 
 @router.on(8781)
 async def fashion_appraisal(s: GameSession, msg: pb.FashionMsg) -> None:
-    """Identificação (``FashionSwitchItem.indentityCallBack``): gasta o ouro da moda (``ItemTempInfos.Property1``,
-    "Spend {0} Gold"), que só some quando a moda está no livro e ainda não tem skill. A chance é a da tabela do
-    cliente pelo ``TransformId``. (visto) 1026-225632-1 #2524: 109 (600000 gold da moda 1100303), 111 "Identification
-    Failed." e 4542. Sucesso: 109 e 4542 (sem texto no cliente: TODO(inventado) nenhum aviso)."""
+    """Buy exactly one guaranteed identification star for 20,000 gold."""
     snap = s.snapshot
     assert snap is not None and snap.leader is not None
     templates, c = s.ctx.templates, snap.character
-    row = templates.get("ItemTempInfos", msg.templateId) or {}
     book = next((f for f in snap.fashions if f.template_id == msg.templateId), None)
-    tr = int(row.get("TransformId") or -1)
-    cost = int(row.get("Property1") or 0)
     if not is_fashion(templates, msg.templateId) or book is None or c.grades < IDENTIFY_GRADE:
         s.log.info("8781 recusado", modelo=msg.templateId)
         send(s, S_FASHION_BOOK, fashion_book(snap, templates))
         return
-    if book.appraisal_skill:
-        await _refresh(s, snap, book, int(row.get("Property2") or 0))
-        return
-    if not 1 <= tr < len(IDENTIFY_RATES) or c.gold < cost or _appraisal_skill(templates, book.template_id, 1) is None:
-        s.log.info("8781 recusado: ouro ou taxa", modelo=msg.templateId, ouro=c.gold, custo=cost)
+    stars = _grade(templates, book.appraisal_skill) if book.appraisal_skill else 0
+    skill = _appraisal_skill(templates, book.template_id, stars + 1) if stars is not None else None
+    if skill is None or c.gold < STAR_COST:
+        s.log.info("8781 recusado: ouro ou máximo", modelo=msg.templateId, ouro=c.gold)
         send(s, S_FASHION_BOOK, fashion_book(snap, templates))
         return
-    won = RNG.randrange(100) < IDENTIFY_RATES[tr]
-    skill = _roll_appraisal(templates, book.template_id, _cfg(s)) if won else None
-    if won and skill is None:
-        s.log.warning("8781 missing appraisal template", modelo=book.template_id)
-        send(s, S_FASHION_BOOK, fashion_book(snap, templates))
-        return
-    c.gold -= cost
-    if skill is not None:
-        book.appraisal_skill = skill
-        await s.ctx.characters.save(c, book)
-    else:
-        await s.ctx.characters.save(c)
-    castle_yield(s)
-    if not won:
-        send(s, S_ALERT, pb.ChatChannelMsg(channel=7, encodeMsg="Identification Failed."))
-    send(s, S_FASHION_BOOK, fashion_book(snap, templates))
-
-
-async def _refresh(s: GameSession, snap: PlayerSnapshot, book: FashionBook, cores: int) -> None:
-    """Refino da moda já identificada (cliente ``FashionSwitchItem``: "refreshContent", ``getCountForRefresh`` =
-    ``Property2`` Fashion Cores; com 5 estrelas, ``hasRefreshFull``, o cliente nem pede).
-    Keep the higher star result (post-2015 rule); a non-improving attempt still costs cores."""
-    templates = s.ctx.templates
-    stars = _grade(templates, book.appraisal_skill)
-    if stars is None or not 1 <= stars < 5 or cores <= 0 or bag.count_of(snap, WILDCARD) < cores:
-        s.log.info("8781 refino recusado", modelo=book.template_id, nucleos=cores)
-        send(s, S_FASHION_BOOK, fashion_book(snap, templates))
-        return
-    skill = _roll_appraisal(templates, book.template_id, _cfg(s), minimum=stars)
-    if skill is None:
-        s.log.warning("8781 missing appraisal template", modelo=book.template_id)
-        send(s, S_FASHION_BOOK, fashion_book(snap, templates))
-        return
-    changed, gone = bag.take(snap, WILDCARD, cores)
+    c.gold -= STAR_COST
     book.appraisal_skill = skill
-    await s.ctx.characters.save(*changed, book, delete=tuple(gone))
-    send(s, S_ITEMS, bag.moved(changed, s.player_id, empty=gone))
+    await s.ctx.characters.save(c, book)
+    castle_yield(s)
+    _player(s)
+    _army(s)
     send(s, S_FASHION_BOOK, fashion_book(snap, templates))
 
 

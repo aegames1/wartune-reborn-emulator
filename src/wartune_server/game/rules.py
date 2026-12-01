@@ -130,10 +130,16 @@ def equipment(snap: PlayerSnapshot, templates: GameTemplates) -> list[Row]:
         for gem in item.joins:
             if gem > 0 and (stone := templates.get("ItemTempInfos", gem)) is not None:
                 rows.append(engraved(stone, snap.character.store_grade))
-    # moda identificada: o livro inteiro soma, vestida ou não (cliente FashionModel.getIdentityedProperties)
-    for book in snap.fashions if leader is not None else []:
-        if book.appraisal_skill and (bonus := templates.get("SkillPropertyTempInfos", book.appraisal_skill)):
-            rows.append(bonus)
+    # Clothing collection: +1 primary stat per earned star, capped per attribute.
+    if leader is not None:
+        from ..templates.fashion_balance import capped_bonuses
+
+        clothing = capped_bonuses(
+            (templates.get("ItemTempInfos", book.template_id) or {}, book.appraisal_skill)
+            for book in snap.fashions
+        )
+        if clothing:
+            rows.append(clothing)
     # gemas da guarda de batalha: as resistências (FireResi..DarkResi, ReduceResi) do template de cada uma
     for gems in guard(snap.systems).values() if leader is not None and snap.systems is not None else []:
         rows += [row for gem in gems if gem > 0 and (row := templates.get("ItemTempInfos", gem)) is not None]

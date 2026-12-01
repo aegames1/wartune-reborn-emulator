@@ -225,11 +225,6 @@ def test_appraisal_skill_matches_slot_rank_and_stars(monkeypatch) -> None:
     weapon = 1110001  # S rank
     assert fashion._appraisal_skill(templates, weapon, 0) is None
     assert fashion._appraisal_skill(templates, 1110006, 1) is None
-    monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [1])
-    assert fashion._roll_appraisal(templates, weapon, fashion.DEFAULT_FASHION, minimum=4) == 5203
-    monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [5])
-    assert fashion._roll_appraisal(templates, weapon, fashion.DEFAULT_FASHION, minimum=4) == 5204
-
     legacy = [
         FashionBook(1, weapon, appraisal_skill=5209),  # five-star A strength on S weapon
         FashionBook(1, 1110002, appraisal_skill=5359),  # five-star armor on A weapon
@@ -243,34 +238,33 @@ def test_appraisal_skill_matches_slot_rank_and_stars(monkeypatch) -> None:
     assert fashion.repair_appraisals(snap, templates) == []
 
 
-async def test_refinement_never_loses_stars_and_stops_at_five(tmp_path: Path, monkeypatch) -> None:
+async def test_identification_is_guaranteed_gold_only_and_stops_at_five(tmp_path: Path) -> None:
+    from wartune_server.templates.fashion_balance import STAR_COST
+
     async with logged_in(tmp_path, novice=19000) as g:
         snap = me(g)
         templates = g.server.services.templates
-        row = templates.get("ItemTempInfos", CLOTH)
-        assert row is not None
-        cost = int(row["Property2"])
-        assert cost > 0
-        initial = fashion._appraisal_skill(templates, CLOTH, 4)
-        maximum = fashion._appraisal_skill(templates, CLOTH, 5)
-        assert initial is not None and maximum is not None
         snap.character.grades = max(snap.character.grades, fashion.IDENTIFY_GRADE)
-        book = FashionBook(g.user_id, CLOTH, appraisal_skill=initial)
-        core = Item(g.user_id, fashion.WILDCARD, pos=0, count=cost * 3)
+        snap.character.gold = 6 * STAR_COST
+        book = FashionBook(g.user_id, CLOTH)
         snap.fashions.append(book)
-        snap.items.append(core)
-        await g.server.services.characters.save(snap.character, book, core)
+        await g.server.services.characters.save(snap.character, book)
 
-        monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [1])
+        for stars in range(1, 6):
+            g.client.send(8781, pb.FashionMsg(templateId=CLOTH))
+            await g.until(4542)
+            assert book.appraisal_skill == fashion._appraisal_skill(templates, CLOTH, stars)
+            assert snap.character.gold == (6 - stars) * STAR_COST
         g.client.send(8781, pb.FashionMsg(templateId=CLOTH))
         await g.until(4542)
-        assert book.appraisal_skill == initial and core.count == cost * 2
-        monkeypatch.setattr(fashion.RNG, "choices", lambda *a, **kw: [5])
-        g.client.send(8781, pb.FashionMsg(templateId=CLOTH))
-        await g.until(4542)
-        assert book.appraisal_skill == maximum and core.count == cost
-        g.client.send(8781, pb.FashionMsg(templateId=CLOTH))
-        await g.until(4542)
-        assert book.appraisal_skill == maximum and core.count == cost
+        assert snap.character.gold == STAR_COST
         saved = await g.server.services.characters.snapshot(g.user_id)
-        assert next(f.appraisal_skill for f in saved.fashions if f.template_id == CLOTH) == maximum
+        assert next(f.appraisal_skill for f in saved.fashions if f.template_id == CLOTH) == book.appraisal_skill
+
+        another = FashionBook(g.user_id, ROBES)
+        snap.fashions.append(another)
+        snap.character.gold = STAR_COST - 1
+        await g.server.services.characters.save(snap.character, another)
+        g.client.send(8781, pb.FashionMsg(templateId=ROBES))
+        await g.until(4542)
+        assert another.appraisal_skill == 0 and snap.character.gold == STAR_COST - 1
