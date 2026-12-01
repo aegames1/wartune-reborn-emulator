@@ -1304,7 +1304,7 @@ async def _group_start(s: GameSession, room: Room, content: Mapping[str, Any], m
         if other.campaign is not None and not other.campaign.finished:
             continue
         use = not msg.paraBool1 if pid == room.master else pid in room.rewarded
-        if content.get("branch_portals"):
+        if content.get("branch_portals") or content.get("optional_portals"):
             await _group_enter(other, room, content, msg.paraInt2, use, branch_targets=branch_targets)
         else:
             await _group_enter(other, room, content, msg.paraInt2, use)

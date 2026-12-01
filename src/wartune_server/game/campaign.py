@@ -23,6 +23,7 @@ from google.protobuf.json_format import ParseDict
 from ..content import tutorial
 from ..protocol.messages import wartune_pb2 as pb
 from ..templates.repository import GameTemplates
+from .campaign_routes import enable_optional_portals, remember_map, revisit_map
 
 FIRST_MAP, SECOND_MAP = 10001, 10002
 PET_ISLANDS = range(20001, 25001)  # WorldBossHelper.checkPetLand: 20000 < mapa <= 25000
@@ -78,6 +79,7 @@ class StageRun:
     floors: int = 0  # andares vencidos nas torres 8200-8204 (game/torres)
     shadows: list[dict[str, Any]] = field(default_factory=list)  # Tower of Kings: as cópias (torres.with_shadows)
     branch_targets: dict[int, int] = field(default_factory=dict)  # Shared by all members of one party run.
+    visited_maps: dict[int, CampaignMap] = field(default_factory=dict, repr=False, compare=False)
 
 
 @dataclass
@@ -129,6 +131,8 @@ class CampaignMap:
 
     @classmethod
     def enter_dungeon(cls, content: Mapping[str, Any], map_id: int, run: StageRun | None = None) -> CampaignMap:
+        if (cached := revisit_map(run, content, map_id)) is not None:
+            return cached
         data = content["maps"][str(map_id)]
         nodes = {n["campDataId"]: copy.deepcopy(n) for n in data["nodes"]}
         x, y = data["start"]
@@ -136,7 +140,11 @@ class CampaignMap:
             return cls(map_id, nodes, (int(x), int(y)), content=content, fam=True)
         if "fog" not in data:  # pedreira: (visto) #1805-#1809 sem 130
             return cls(map_id, nodes, (int(x), int(y)), content=content, quarry=True)
-        return cls(map_id, nodes, (int(x), int(y)), dungeon=True, fog_data=data["fog"], content=content, run=run)
+        if run is not None and content.get("optional_portals"):
+            enable_optional_portals(nodes, content["optional_portals"], run.branch_targets)
+        current = cls(map_id, nodes, (int(x), int(y)), dungeon=True, fog_data=data["fog"], content=content, run=run)
+        remember_map(run, content, current)
+        return current
 
     def battle(self, camp: int | str) -> dict[str, Any] | None:
         """Luta do nó (ou ``"8699"``, a da pedreira) no conteúdo da campanha."""
