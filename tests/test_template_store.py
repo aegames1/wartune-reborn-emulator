@@ -77,3 +77,34 @@ async def test_servidor_le_do_banco_quando_importado_e_do_arquivo_senao(database
     assert (await _templates(database, settings)).categories == ["GameHeroTemp", "MapInfos"]  # banco vazio: arquivo
     await store.import_xml(database.engine, NESTED, "teste")
     assert (await _templates(database, settings)).categories == ["Empty", "Groups", "Items"]  # importado: banco
+
+
+
+async def test_client_export_corrects_revival_labels_only(database: Database) -> None:
+    original = ElementTree.Element("root")
+    conditions = ElementTree.SubElement(original, "QuestCondictionInfos")
+    for item, campaign in ((2100019, 1202), (2100020, 1203), (2100021, 1204), (2100021, 9999)):
+        ElementTree.SubElement(
+            conditions, "QuestConditionInfo",
+            TemplateId="680", CondictionType="28", CondictionTitle="Collect Undead Hearts",
+            Para1=str(item), Para2="1", Para3=str(campaign), Para4="0",
+        )
+    ElementTree.SubElement(
+        conditions, "QuestConditionInfo",
+        TemplateId="681", CondictionType="28", CondictionTitle="Collect Undead Hearts",
+        Para1="2100019", Para2="1", Para3="1202", Para4="0",
+    )
+    await store.import_xml(database.engine, ElementTree.tostring(original), "test")
+    exported = await store.export_xml(database.engine, quest_labels=True)
+    corrected = ElementTree.fromstring(zlib.decompress(exported))
+    expected = [
+        "Collect Umbral Soul", "Collect Perene Heart", "Collect Tranquil Tear",
+        "Collect Undead Hearts", "Collect Undead Hearts",
+    ]
+    for before, after, label in zip(conditions, corrected[0], expected, strict=True):
+        assert after.attrib == dict(before.attrib, CondictionTitle=label)
+    raw = await store.export_xml(database.engine)
+    assert _tree(ElementTree.fromstring(zlib.decompress(raw))) == _tree(original)
+    # Reapplying the presentation-only overlay is harmless.
+    store._restore_quest_labels(corrected)
+    assert [row.get("CondictionTitle") for row in corrected[0]] == expected

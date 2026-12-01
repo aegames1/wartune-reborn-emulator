@@ -120,7 +120,27 @@ async def load(engine: AsyncEngine) -> GameTemplates:
     return GameTemplates(categories, nested)
 
 
-async def export_xml(engine: AsyncEngine, *, historical_titles: bool = False) -> bytes:
+def _restore_quest_labels(root: ElementTree.Element) -> None:
+    """Correct English objective text without changing quest requirements."""
+    labels = {
+        ("2100019", "1202"): "Collect Umbral Soul",
+        ("2100020", "1203"): "Collect Perene Heart",
+        ("2100021", "1204"): "Collect Tranquil Tear",
+    }
+    for node in root.findall("./QuestCondictionInfos/QuestConditionInfo"):
+        if (
+            node.get("TemplateId") == "680"
+            and node.get("CondictionType") == "28"
+            and node.get("CondictionTitle") == "Collect Undead Hearts"
+        ):
+            label = labels.get((node.get("Para1", ""), node.get("Para3", "")))
+            if label is not None:
+                node.set("CondictionTitle", label)
+
+
+async def export_xml(
+    engine: AsyncEngine, *, historical_titles: bool = False, quest_labels: bool = False,
+) -> bytes:
     """O ``tempinfos.xml`` do banco, comprimido em zlib como o oficial (o cliente descomprime)."""
     tree = _children(await _all(engine))
     root = ElementTree.Element("root")
@@ -134,5 +154,7 @@ async def export_xml(engine: AsyncEngine, *, historical_titles: bool = False) ->
         from .title_bonuses import restore_xml
 
         restore_xml(root)
+    if quest_labels:
+        _restore_quest_labels(root)
     ElementTree.indent(root, space="  ")
     return zlib.compress(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True), 9)
