@@ -171,15 +171,22 @@ def _patrol_cfg(s: GameSession) -> Mapping[str, Any]:
     return cfg
 
 
+def _web_patrol_points(c: CampaignMap) -> Mapping[str, Any]:
+    # 0166: original web coordinates, only on reconstructed generated maps.
+    return (c.content or {}).get("maps", {}).get(str(c.map_id), {}).get("patrol_points", {})
+
+
 def patrol_tick(s: GameSession, rnd: Any = None) -> None:
     c, r, cfg = s.campaign, rnd or random, _patrol_cfg(s)
     if c is None or c.fam:
         return
     chance = float(cfg.get("quarry_chance" if c.quarry else "chance", 0.62))
     step = int(cfg.get("guess_step", 0))
+    imported = _web_patrol_points(c)
     for node in c.nodes.values():
-        pts = [tuple(p) for p in cfg.get("points", {}).get(str(node["campDataId"]), ())]
-        if not pts and step and node["masterType"] == MONSTER and node["attackTypes"] == AGGRESSIVE:
+        key = str(node["campDataId"])
+        pts = [tuple(p) for p in imported.get(key, cfg.get("points", {}).get(key, ()))]
+        if key not in imported and not pts and step and node["masterType"] == MONSTER and node["attackTypes"] == AGGRESSIVE:
             # agressivo sem captura: a origem e ``guess_step`` tiles para cada lado (0117, TODO(inventado))
             x, y = node["posX"], node["posY"]
             pts = [(x, y), (x - step, y), (x + step, y), (x, y - step), (x, y + step)]
@@ -202,7 +209,8 @@ async def _patrol_loop(s: GameSession) -> None:
 
 
 def start_patrol(s: GameSession) -> None:
-    if s.npc_patrol is None and s.campaign is not None and not s.campaign.fam and _patrol_cfg(s).get("points"):
+    if (s.npc_patrol is None and s.campaign is not None and not s.campaign.fam
+            and (_patrol_cfg(s).get("points") or _web_patrol_points(s.campaign))):
         s.npc_patrol = asyncio.create_task(_patrol_loop(s), name=f"npc-patrol-{s.player_id}")
 
 
