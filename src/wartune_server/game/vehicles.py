@@ -40,6 +40,7 @@ RED, BLUE, BOTH = 1, 2, 3  # PlayerVehicleMsg.team (a bandeira é o quadro 1 ou 
 TEAM_SIZE = 4  # CampaignInfo 3001 Capacity; VehicleTeamView lista 3 colegas e o ranking 8 linhas
 MIN_LEVEL = 35  # CampaignInfo 3001 MinLevel; TopToolsBar só abre o botão com 35
 BOSS_TEMPLATE = 2191  # VehicleModel.bossTempId (Derleth)
+BOSS_SON_TYPE = 2001  # VehicleObjectTempInfo.Avatar /vehicle_2001; vehicle/NPC/2001.bswf
 BOSS_AFTER, REFRESH_EVERY, REVIVE_DEFAULT = 300, 180, 30  # VehicleBossDownTimeView; revivalTime sem linha = 30
 LEAD_END = 10_000  # vehicle.helpTxt01: diferença de 10.000 pontos acaba antes
 LAST_ENTRY = 300  # VehicleRoomFrame.checkCanEnter: menos de 5 min para o fim não entra
@@ -807,7 +808,7 @@ class Match:
             row = self.templates.get("VehicleObjectTempInfos", BOSS_TEMPLATE)
             x, y = CENTER
             spawn = Node(next(self._ids), NODE_BOSS, x, y, hp=_int(row, "Hp"), name=(row or {}).get("TemplateName", ""),
-                        hero=BOSS_TEMPLATE, resource=NPC_AVATAR, attack=_int(row, "Attack"),
+                        hero=BOSS_TEMPLATE, resource=NPC_AVATAR, son_type=BOSS_SON_TYPE, attack=_int(row, "Attack"),
                         defence=_int(row, "Defence"), dodge=_int(row, "Dodge"))  # fmt: skip
             self._add_node(spawn)
             self.boss_next = now + timedelta(seconds=self.rules["boss_every_s"])

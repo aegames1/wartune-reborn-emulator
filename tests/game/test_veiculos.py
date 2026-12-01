@@ -156,6 +156,16 @@ def test_boss_after_five_minutes() -> None:
     m.tick(OPEN + timedelta(seconds=vh.BOSS_AFTER))
     boss = m.boss()
     assert boss is not None and boss.hp == 10000 and boss.hero == vh.BOSS_TEMPLATE
+    assert boss.son_type == 2001
+    for player_id in (1, 2):
+        [node] = [
+            node
+            for p, code, msg in sent
+            if p == player_id and code == vh.S_NODES and isinstance(msg, pb.VehicleNpcNodeListMsg)
+            for node in msg.vehicleNpcNode
+            if node.nodeId == boss.node_id
+        ]
+        assert (node.heroTempId, node.resource, node.sonType) == (2191, 1, 2001)
     m.tick(OPEN + timedelta(seconds=vh.BOSS_AFTER + 5))
     assert 4524 in _codes(sent, 1)  # o círculo do golpe
     m.tanks[1].buffs.clear()
