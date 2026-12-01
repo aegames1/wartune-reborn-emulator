@@ -26,6 +26,7 @@ from ...protocol.registry import Direction
 from ...templates.repository import GameTemplates
 from .. import bag, buffs, drops, events, outer_city, rewards, rules, space, torres
 from .. import campaign as cm
+from .. import elemental_forest
 from .. import maze as mz
 from ..battle import STATS, TEAM_POS, Battle, PlayerHero
 from ..campaign_routes import portal_target
@@ -775,7 +776,11 @@ def _start_battle(
     ``spec``: a luta, quando o nó não tem uma no conteúdo (Master Treasure Thief)."""
     c = _map(s)
     if spec is None:
-        spec = c.battle_like(camp) if c.content is not None else battle_spec(camp)
+        if alternatives := c.part("random_bosses", camp):
+            choices = c.run.branch_targets if c.run is not None else {}
+            spec = elemental_forest.choose_boss(alternatives, camp, choices)
+        else:
+            spec = c.battle_like(camp) if c.content is not None else battle_spec(camp)
     assert spec is not None
     if c.run is not None and c.run.shadows:  # Tower of Kings: as sombras, mais fortes a cada nível
         spec = torres.with_shadows(spec, c.run.shadows, c.run.floors + 1)
@@ -1304,7 +1309,7 @@ async def _group_start(s: GameSession, room: Room, content: Mapping[str, Any], m
         if other.campaign is not None and not other.campaign.finished:
             continue
         use = not msg.paraBool1 if pid == room.master else pid in room.rewarded
-        if content.get("branch_portals") or content.get("optional_portals"):
+        if content.get("branch_portals") or content.get("optional_portals") or content.get("random_bosses"):
             await _group_enter(other, room, content, msg.paraInt2, use, branch_targets=branch_targets)
         else:
             await _group_enter(other, room, content, msg.paraInt2, use)
@@ -2160,6 +2165,8 @@ def _dungeon_loot(s: GameSession, battle: Battle, camp: int, won: bool) -> _Loot
     if battle.spec.get("barno") and not c.part("drops", camp):
         if tid := {9001: 2129001, 9002: 2129002}.get(cid):
             drops.append((tid, 1))
+    if pool := c.part("random_boss_drops", camp):
+        drops.append(elemental_forest.completion_drop(pool))
     if run is not None and not run.rewarded:
         drops = []  # sem a entrada do dia: sem drop (cliente, ``incomePrompt``); as missões contam
     # Barno rewards belong to each player, not a ground chest that must be picked up.

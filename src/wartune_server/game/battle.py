@@ -37,7 +37,7 @@ from google.protobuf.message import Message
 from ..protocol.messages import wartune_pb2 as pb
 from ..services.clock import Clock
 from ..templates.repository import GameTemplates, Row
-from . import taxas
+from . import elemental_forest, taxas
 from .builders.login import fmt_time
 
 log = structlog.get_logger(__name__)
@@ -361,6 +361,16 @@ class Battle:
         self._rage_procs: dict[int, dict[int, int]] = {}
         self._buff_seq = 0  # bufferId: 1, 2... por batalha (visto #1466 e #1484)
         self.units = self._units(player)
+        self._pending_revives: list[pb.WaitReviveMsg] = []
+        twins = spec.get("symbiosis") or {}
+        for unit in self.units:
+            if unit.living_id not in twins.values():
+                continue
+            immunity = 65999 if unit.living_id == twins["physical_immune"] else 66000
+            for template_id in (65998, immunity):
+                buff = self._apply(unit, unit, template_id)
+                if buff is not None:
+                    buff.turn, buff.see = -1, 1
         self.layer = 1 if spec.get("trial") else 0  # andar da Spire (cliente ``BattleModel.trialLayer``)
         if self.layer or spec.get("ordered_hero_waves"):
             # Spire floors and explicitly linked boss forms retain source order.
@@ -671,7 +681,11 @@ class Battle:
         for h in spec["heroes"]:
             if phase_ids is not None and h["side"] != PLAYER_SIDE and h["livingId"] not in phase_ids:
                 continue
-            _parse(h, msg.heros.add())
+            hero_msg = _parse(h, msg.heros.add())
+            if h["livingId"] in (spec.get("symbiosis") or {}).values():
+                hero_msg.buffers.extend(
+                    b.msg(battle_turns=False) for b in self.buffs if b.target == h["livingId"] and b.active
+                )
         for p in spec.get("pets", []):
             _parse(p, msg.pets.add())
         if self._player_msg is not None:
@@ -913,9 +927,18 @@ class Battle:
                 start, side, first = self.frame, unit.side, False
                 end = start + self._act(unit, skill)
             self._sync()
+            self._revive_symbiosis()
             if not (self._side_alive(True) and self._side_alive(False)) and not self._reinforce():
                 await self._until(start + END_DELAY)
                 return self._side_alive(True)
+
+    def _revive_symbiosis(self) -> None:
+        # Both twins must die in the same round. The next action carries
+        # the revive message; exact original packet timing is not captured.
+        if (unit := elemental_forest.revive_twin(self.spec, self.units)) is not None:
+            self._pending_revives.append(pb.WaitReviveMsg(
+                battleId=self.id, livingId=unit.living_id, hp=unit.hp, sp=unit.sp,
+            ))
 
     def _sync(self) -> None:
         """A vida compartilhada pode ter caído pelos golpes de outros jogadores enquanto esta luta esperava."""
@@ -962,6 +985,8 @@ class Battle:
         return next((s for s in self.player.skills if self._affordable(s)), self.player.default_skill)
 
     def _npc_skill(self, unit: Unit) -> int:
+        if (skill := elemental_forest.scripted_skill(self.spec, unit)) is not None and self._usable(skill):
+            return skill
         # rotação da HeroAi, sem as passivas
         for k in range(len(unit.skills)):
             skill = unit.skills[(unit.turn + k) % len(unit.skills)]
@@ -1109,6 +1134,8 @@ class Battle:
         if row.get("CountWay") == HEALING_MAGIC and row.get("SonType") == "313":
             return 0, False, False  # Suntoria applies a buff, not direct damage
         magic = row.get("CountWay") == MAGIC
+        if elemental_forest.immune(self.spec, target.living_id, magic):
+            return 0, False, False
         attack = self._stat(unit, "MagicAttack" if magic else "PhyAttack")
         ignore = self._mods(unit, {IGNORE_MDEF if magic else IGNORE_PDEF})[1]
         defence = max(0.0, self._stat(target, "MagicDefence" if magic else "PhyDefence") - ignore)
@@ -1158,6 +1185,8 @@ class Battle:
             awake=self.awake if unit.is_player else 0,  # (visto) só o 153 do herói leva o despertar
             curturn=unit.turn,
         )
+        msg.waitRevives.extend(self._pending_revives)
+        self._pending_revives.clear()
         self._turn_buffs(unit)  # sangramento antes do golpe (visto #1485: 222 -> 197, depois o golpe)
         shared = self.shared
         kills = unit.side != PLAYER_SIDE and 0 < self._kill_turn <= unit.turn
