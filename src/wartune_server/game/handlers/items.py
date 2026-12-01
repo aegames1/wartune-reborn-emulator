@@ -586,14 +586,22 @@ def _kit_cards(s: GameSession, pool: list[list[int]], n: int) -> dict[int, int] 
     (SonType 600; 1 comum ... 5); a descrição do kit diz "high chance" de uma e "lower chance" da seguinte, o peso
     está em ``taxas.summoner_kits`` (0138). (visto) captura 20261029-121453-1 #4024-#4026: 5 Expert -> 4 de Profile 2
     e 1 de Profile 3, um item de carta por kit."""
+    from . import systems
+
     by_profile: dict[int, list[int]] = {}
     for r in s.ctx.templates.rows("ItemTempInfos"):
         if r.get("SonType") == POWER_CARD:
-            by_profile.setdefault(int(r.get("Profile") or 0), []).append(int(r["TemplateId"]))
+            profile = int(r.get("Profile") or 0)
+            if profile == 5 and not systems.ORANGE_CARDS_ENABLED:
+                continue
+            by_profile.setdefault(profile, []).append(int(r["TemplateId"]))
     cards: dict[int, int] = {}
     for _ in range(n):
-        profile = random.choices([p for p, _ in pool], weights=[w for _, w in pool])[0]
-        if not (choices := sorted(by_profile.get(int(profile), []))):
+        profile = int(random.choices([p for p, _ in pool], weights=[w for _, w in pool])[0])
+        # Preserve one card per kit, including configured legendary rolls.
+        if profile == 5 and not systems.ORANGE_CARDS_ENABLED:
+            profile = 4
+        if not (choices := sorted(by_profile.get(profile, []))):
             return None
         tid = random.choice(choices)
         cards[tid] = cards.get(tid, 0) + 1

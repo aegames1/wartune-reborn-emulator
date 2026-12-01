@@ -676,6 +676,9 @@ def store_cards(sy: PlayerSystems, found: dict[int, list[int]]) -> None:
 
 CARD_ITEM = "600"  # ItemTempInfos.SonType das cartas ("Available after using the ... card"; Property1 = a carta)
 CARD_STAT_BUFF, CARD_MULTIPLIER = 1004, 1006
+# The original orange-card feature is incomplete (placeholder art and missing cards).
+# Keep the implementation and saved ownership, but disable it until assets are ready.
+ORANGE_CARDS_ENABLED = False
 # Original PowcardTempInfos: Tribal Totem (10005), Pos=5, SuiteId=-1, percent=100.
 # Its item description names the Tauren Tribe (1000). Other orange cards can use
 # an explicit SuiteId or a suite's Template1..8 membership if supplied by the data.
@@ -686,6 +689,10 @@ def card_suite_id(templates: GameTemplates, temp: int) -> int | None:
     """Resolve a card to a real client suite without changing its original template."""
     tpl = templates.get("PowcardTempInfos", temp)
     if tpl is None:
+        return None
+    if not ORANGE_CARDS_ENABLED and (
+        tpl.get("SonType") == str(CARD_MULTIPLIER) or tpl.get("Profile") == "5"
+    ):
         return None
     suite_id = int(tpl.get("SuiteId") or 0)
     if templates.get("PowCardSuiteTemInfos", suite_id) is not None:

@@ -339,10 +339,13 @@ async def test_hunt_activity_counts_per_day(tmp_path: Path, rng: None) -> None:
         assert [d.value for d in pb.SumActiveDataMsg.FromString(_body(got, 4476)).datas] == [1]
 
 @pytest.mark.parametrize("profile", [4, 5])
+@pytest.mark.parametrize("orange_enabled", [False, True])
 async def test_legendary_kit_gives_one_epic_or_legendary_card(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, profile: int, orange_enabled: bool
 ) -> None:
-    from wartune_server.game.handlers import items
+    from wartune_server.game.handlers import items, systems
+
+    monkeypatch.setattr(systems, "ORANGE_CARDS_ENABLED", orange_enabled)
 
     async with logged_in(tmp_path, novice=19000, clock=FakeClock(NOW)) as g:
         snap = _snap(g)
@@ -364,9 +367,12 @@ async def test_legendary_kit_gives_one_epic_or_legendary_card(
         assert bag.count_of(snap, 2131023) == 0
         cards = [i for i in bag.in_bag(snap) if templates.get("ItemTempInfos", i.template_id).get("SonType") == "600"]
         assert sum(i.count for i in cards) == 2
-        assert all(templates.get("ItemTempInfos", i.template_id)["Profile"] == str(profile) for i in cards)
-        if profile == 5:
+        expected_profile = profile if orange_enabled else min(profile, 4)
+        assert all(templates.get("ItemTempInfos", i.template_id)["Profile"] == str(expected_profile) for i in cards)
+        if expected_profile == 5:
             assert bag.count_of(snap, 6000005) == 2
+        else:
+            assert bag.count_of(snap, 6000005) == 0
 
         saved = await g.server.services.characters.snapshot(g.user_id)
         assert bag.count_of(saved, 2131023) == 0
@@ -374,9 +380,12 @@ async def test_legendary_kit_gives_one_epic_or_legendary_card(
 
 
 @pytest.mark.parametrize("bulk", [False, True])
-async def test_tribal_totem_activation_preserves_suite_and_doubles_card_stats(tmp_path: Path, bulk: bool) -> None:
+async def test_tribal_totem_activation_preserves_suite_and_doubles_card_stats(
+    tmp_path: Path, bulk: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from wartune_server.game.handlers import systems
 
+    monkeypatch.setattr(systems, "ORANGE_CARDS_ENABLED", True)
     async with logged_in(tmp_path, novice=19000, clock=FakeClock(NOW)) as g:
         snap = _snap(g)
         snap.character.grades = 32
@@ -450,3 +459,42 @@ def test_orange_card_resolution_and_bonus_are_generic() -> None:
     assert [(buf.bufId, factor) for buf, factor in systems._card_stat_buffs(msg)] == [
         (1000, 100), (1100, 100), (1002, 200), (1102, 100),
     ]
+
+
+async def test_disabled_orange_card_is_not_consumed_displayed_or_applied(tmp_path: Path) -> None:
+    from wartune_server.game.handlers import systems
+
+    assert not systems.ORANGE_CARDS_ENABLED
+    async with logged_in(tmp_path, novice=19000, clock=FakeClock(NOW)) as g:
+        snap = _snap(g)
+        snap.character.grades = 32
+        sy = snap.systems
+        assert sy is not None
+        templates = g.server.services.templates
+        sy.powcards = "10001:1:0:0"
+        base_stats = systems.camp_stats(snap, templates, 800)
+        base_power = systems.fight_add_msg(snap, templates)
+        held = bag.add(snap, templates, 6000005, 2, NOW)
+        await g.server.services.characters.save(sy, *held)
+        g.client.send(5006, pb.ItemUseMsg(pos=held[0].pos, count=1, bagType=1))
+        await g.idle()
+        g.client.send(9505, pb.PowCardReqMsg(op=2))
+        await g.idle()
+        assert bag.count_of(snap, 6000005) == 2
+        assert 10005 not in systems.cards(sy)
+
+        # Previously collected Totems remain in storage but have no gameplay effect.
+        sy.powcards += ",10005:1:0:0"
+        await g.server.services.characters.save(sy)
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert saved.systems is not None
+        assert 10005 in systems.cards(saved.systems)
+        msg = systems.powcard_msg(saved, templates)
+        assert [(s.suiteId, [c.tempId for c in s.cardInfos]) for s in msg.suites] == [(1000, [10001])]
+        assert systems.camp_stats(saved, templates, 800) == base_stats
+        assert systems.fight_add_msg(saved, templates) == base_power
+
+        g.client.send(9505, pb.PowCardReqMsg(op=3))
+        await g.idle()
+        assert bag.count_of(snap, 6000005) == 2
+        assert 10005 in systems.cards(sy)
