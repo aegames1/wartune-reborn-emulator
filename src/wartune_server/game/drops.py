@@ -9,7 +9,7 @@ sem carta: os 26 das capturas inglesas são só das masmorras, nenhum no fim do 
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 
 from ..domain.models import Item, PlayerSnapshot
@@ -42,8 +42,10 @@ def card(
     table: Sequence[tuple[int, float]] = (),
     *,
     now: datetime,
+    overflow: Callable[[int], Item] | None = None,
 ) -> tuple[Item, pb.CampaignTakeCardsMsg, str] | None:
-    """Sorteia e põe na mochila a carta ``index``. ``None``: campanha sem lista ou mochila cheia.
+    """Sorteia a carta ``index``. ``overflow`` recebe o template válido se a mochila estiver cheia.
+    ``None``: campanha sem item válido ou mochila cheia sem overflow.
 
     ``table``: (TemplateId, peso) do banco (``campaign_cards``, migração 0034); vazia = ``Campaigns.Item`` com
     pesos iguais. Como ``rewards.grant``, só altera o snapshot: quem chama grava o item e manda 115, 26 e 83.
@@ -54,11 +56,16 @@ def card(
     rng = rng or random.Random()
     tid = draw(templates, campaign_id, rng, table)
     drop = [(tid, 1)] if tid else []
-    if not drop or not rewards.can_grant(snap, templates, drop, now):
+    if not drop or not templates.get("ItemTempInfos", tid):
         return None
-    new, _ = rewards.grant(snap, templates, drop)
+    if rewards.can_grant(snap, templates, drop, now):
+        new, _ = rewards.grant(snap, templates, drop)
+        item = new[0]
+    elif overflow is not None:
+        item = overflow(tid)
+    else:
+        return None
     text = rewards.received(templates, drop)  # (visto) inglesa #1123 "Received: Banshee Plume x1"
-    item = new[0]
     # inglês #1122/#1544: 1 atributo no 1080012 (RandomSkillCount 1); 3 no 1080013 só turco (replay #1241)
     item.random_skills = bag.roll_random_skills(templates, item.template_id, rng)
     s1, s2, s3, s4, s5 = item.random_skills

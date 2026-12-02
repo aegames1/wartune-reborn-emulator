@@ -35,6 +35,22 @@ async def test_carta_da_masmorra_como_no_replay(tmp_path: Path) -> None:
         cid = snap.character.id or 0
         snap.items.extend(Item(cid, 2040101, pos=p) for p in range(bag.BAG_BASE) if not bag.at(snap, BagType.BAG, 0, p))
         assert drops.card(snap, templates, 1001, 2, now=now) is None  # mochila cheia
+        before = len(snap.items)
+        mailed = []
+
+        def overflow(tid: int) -> Item:
+            item = bag.new_item(snap, templates, tid, 1, True)
+            mailed.append(item)
+            return item
+
+        got = drops.card(snap, templates, 1001, 2, random.Random(1), now=now, overflow=overflow)
+        assert got is not None
+        item, msg, _ = got
+        assert mailed == [item] and len(snap.items) == before
+        assert (msg.index, msg.templateId, msg.count, msg.bind) == (2, item.template_id, 1, True)
+        assert [msg.randomSkill_1, msg.randomSkill_2, msg.randomSkill_3, msg.randomSkill_4, msg.randomSkill_5] == item.random_skills
+        assert drops.card(snap, templates, 1, 2, now=now, overflow=overflow) is None
+        assert mailed == [item]
 
 
 async def test_carta_sorteia_pela_tabela_do_banco(tmp_path: Path) -> None:

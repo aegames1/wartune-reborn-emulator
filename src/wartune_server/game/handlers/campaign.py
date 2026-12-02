@@ -2481,7 +2481,7 @@ async def _dungeon_end(s: GameSession) -> None:
     _send(s, S_REPORT, report)
     _send(s, S_RANK, ranks(s))
     _send(s, S_CHAT, pb.ChatChannelMsg(channel=3, encodeMsg=_exp_text(report.totalGp + report.vipJoin)))
-    if not tower:
+    if not tower and run.rewarded:
         cards = (c.content or {})["maps"][str(c.map_id)].get("cards") or {
             "sceneType": "SINGLE_CAMPAIGN_MAP_SCENE",
             "cardCount": 5,
@@ -2513,6 +2513,8 @@ async def _dungeon_end(s: GameSession) -> None:
     # (dedução) a captura só tem o leed 4 na saída do mapa do tutorial (#521); aqui vai no fim da etapa final,
     # solo ou em grupo pela Capacity da campanha
     await hev.leed_done(s, hev.MULTI_CAMPAIGN_LEED if int(row.get("Capacity") or 1) > 1 else hev.CAMPAIGN_LEED)
+    if not tower and not run.rewarded and s.campaign is c:
+        await campaign_finish(s, pb.CampaignReqMsg(paraInt1=1))
 
 
 @router.on(5122)
@@ -2529,7 +2531,8 @@ async def take_card(s: GameSession, msg: pb.CampaignReqMsg) -> None:
         return  # fora do fim da masmorra, ou a carta já saiu: uma só por etapa
     if not c.run.rewarded:
         s.log.info("5122 sem prêmio: campanha em grupo sem a entrada do dia")
-        return  # fora do fim da masmorra, ou a carta já saiu: uma só por etapa
+        await campaign_finish(s, pb.CampaignReqMsg(paraInt1=1))
+        return
     cards = (c.content or {})["maps"][str(c.map_id)].get("cards") or {
         "sceneType": "SINGLE_CAMPAIGN_MAP_SCENE",
         "cardCount": 5,
@@ -2543,15 +2546,32 @@ async def take_card(s: GameSession, msg: pb.CampaignReqMsg) -> None:
     c.card = msg.paraInt2  # antes do await: um segundo 5122 já cai no ``c.card is not None``
     cid = c.run.campaign_id
     cards = s.ctx.world.campaign_cards.get(cid, ())
-    grant = drops.card(snap, s.ctx.templates, cid, msg.paraInt2, table=cards, now=s.ctx.clock.now())
-    if grant is None:
-        return  # mochila cheia: sem carta
-    item, take, text = grant
-    await s.ctx.characters.save(snap.character, item)  # um save: carta na mochila
-    from . import events as hev  # handlers.events importa login, que importa este módulo
+    from .shop import save_with_mail
+    from .guild.box import _letter
 
-    _send(s, S_ITEMS, rewards.items_msg([item], s.player_id))
-    hev.items_gained(s)  # (visto) tutorial_en #1112
+    now = s.ctx.clock.now()
+    letters = []
+
+    def mail_card(tid: int) -> Item:
+        item = bag.new_item(snap, s.ctx.templates, tid, 1, True)
+        letters.append((_letter(s, s.player_id, tid, now), [], [item]))
+        return item
+
+    grant = drops.card(snap, s.ctx.templates, cid, msg.paraInt2, table=cards, now=now, overflow=mail_card)
+    if grant is None:
+        s.log.warning("5122 sem carta válida", campanha=cid)
+        await campaign_finish(s, pb.CampaignReqMsg(paraInt1=1))
+        return
+    item, take, text = grant
+    if letters:
+        await save_with_mail(s, letters, snap.character)
+        text = f"{text} (sent by mail)"
+    else:
+        await s.ctx.characters.save(snap.character, item)
+        from . import events as hev  # handlers.events importa login, que importa este módulo
+
+        _send(s, S_ITEMS, rewards.items_msg([item], s.player_id))
+        hev.items_gained(s)
     _send(s, S_TAKE_CARD, take)
     _send(s, S_CHAT, pb.ChatChannelMsg(channel=3, encodeMsg=text))
 
