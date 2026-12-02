@@ -79,7 +79,10 @@ def _equip(snap: PlayerSnapshot, templates: GameTemplates, rng: random.Random, q
         tier = max(_number(row, "NeedGrades") for row in rows)
         rows = [row for row in rows if _number(row, "NeedGrades") >= tier - 5]
         best_profile = max(_number(row, "Profile") for row in rows)
-        rows = [row for row in rows if _number(row, "Profile") >= max(1, best_profile - 1)]
+        # A sparse catalog may omit Profile entirely (treated as zero).
+        # Retain the best available tier even when all candidates are zero.
+        minimum_profile = min(best_profile, max(1, best_profile - 1))
+        rows = [row for row in rows if _number(row, "Profile") >= minimum_profile]
         rows.sort(key=lambda row: (
             sum(max(0, _number(row, stat)) for stat in rules.STAT_KEYS.split()),
             _number(row, "TemplateId"),
