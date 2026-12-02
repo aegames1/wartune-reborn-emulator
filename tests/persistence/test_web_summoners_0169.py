@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from test_web_campaigns_0166 import BUNDLE, PATH, base, map1311_fixture, rec, templates
+from .test_web_campaigns_0166 import BUNDLE, PATH, base, map1311_fixture, rec, templates
 
 spec = importlib.util.spec_from_file_location('web_summoners_0169', PATH.with_name('0169_web_summoners.py'))
 m = importlib.util.module_from_spec(spec)
