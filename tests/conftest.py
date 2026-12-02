@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 import shutil
 import sqlite3
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -13,8 +13,10 @@ import pytest
 
 from wartune_server.domain import gameday
 from wartune_server.domain.models import Account, GameServer, PlayTicket
+from wartune_server.persistence import database as database_module
 from wartune_server.persistence.database import Database
 from wartune_server.persistence.repositories import SqlAlchemyUnitOfWork
+from wartune_server.templates import store as template_store
 
 
 @pytest.fixture(autouse=True)
@@ -38,24 +40,66 @@ def fixed_target(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(battle.Battle, "__init__", fixed)
 
 
-@pytest.fixture(scope="session")
-async def migrated_database(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Run the real migrations once per test session (once per xdist worker)."""
-    directory = tmp_path_factory.mktemp("database-template")
-    source = directory / "migrated.db"
+_snapshot_dir: Path | None = None
+
+
+@pytest.fixture(scope="session", autouse=True)
+def test_database_environment(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Separate schema-only test databases from actual template-backed game databases."""
+    global _snapshot_dir
+    _snapshot_dir = tmp_path_factory.mktemp("database-template")
+    original = database_module._alembic
+
+    def test_alembic(connection):
+        config = original(connection)
+        config.attributes["allow_empty_test_templates"] = True
+        return config
+
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(database_module, "_alembic", test_alembic)
+            yield
+    finally:
+        _snapshot_dir = None
+
+
+async def _snapshot(templates_file: Path | None = None) -> Path:
+    assert _snapshot_dir is not None
+    kind = "game" if templates_file is not None else "schema"
+    snapshot = _snapshot_dir / f"{kind}.db"
+    if snapshot.exists():
+        return snapshot
+    source = _snapshot_dir / f"{kind}-build.db"
     db = Database(f"sqlite+aiosqlite:///{source}")
     try:
+        if templates_file is not None:
+            # Reconstruction migrations require the imported Flash templates.
+            async with db.engine.begin() as conn:
+                await conn.run_sync(lambda c: database_module._upgrade(c, "0165"))
+            await db.dispose()
+            await template_store.import_xml(db.engine, templates_file.read_bytes(), str(templates_file))
         await db.migrate()
     finally:
         await db.dispose()
 
-    # SQLite's backup API includes committed WAL contents in a standalone file.
-    # Close both connections explicitly so Windows can release the file handles.
-    snapshot = directory / "snapshot.db"
-    with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(snapshot)) as destination:
+    pending = snapshot.with_suffix(".pending")
+    with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(pending)) as destination:
         original.backup(destination)
         destination.execute("PRAGMA journal_mode=DELETE")
+    pending.replace(snapshot)
     return snapshot
+
+
+async def prepare_game_database(path: Path, templates_file: Path) -> None:
+    """Seed only fresh game databases; restarting a server keeps its existing state."""
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(await _snapshot(templates_file), path)
+
+
+@pytest.fixture
+async def migrated_database() -> Path:
+    return await _snapshot()
 
 
 @pytest.fixture
