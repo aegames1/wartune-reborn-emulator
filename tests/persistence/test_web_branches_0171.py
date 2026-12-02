@@ -4,8 +4,8 @@ import importlib.util
 
 import pytest
 
-from test_web_campaigns_0166 import PATH, base, templates, map1311_fixture
-from test_web_summoners_0169 import items
+from .test_web_campaigns_0166 import PATH, base, templates, map1311_fixture
+from .test_web_summoners_0169 import items
 
 spec = importlib.util.spec_from_file_location('web_branches_0171', PATH.with_name('0171_web_branches.py'))
 m = importlib.util.module_from_spec(spec)
