@@ -272,6 +272,11 @@ def _companion_members(s: GameSession, enter: pb.RoomEnterMsg) -> None:
         return
     c = _map(s)
     if room.companion_map is not c:
+        if room.companion_battle is not None:
+            room.companion_battle.cancel()
+        room.companion_battle = None
+        room.companion_encounter = 0
+        room.companion_retry_at = time.monotonic() + 3
         room.companion_map = c
         room.companion_objectives.clear()
         room.companion_visited.clear()
@@ -318,29 +323,31 @@ def _companion_plan(s: GameSession, room: Room, c: CampaignMap, pid: int, moveme
     if movement.fighting:
         return
     old = room.companion_objectives.get(pid)
-    if c.fighting:
-        target = c.pos
-        if old == ("fight", c.fighting, target):
+    if c.fighting or room.companion_battle is not None:
+        camp = c.fighting or room.companion_encounter
+        target = room.companion_target if room.companion_battle is not None else c.pos
+        if old == ("fight", camp, target):
             return
         path = nav.route(nav.paths(room.companion_tiles, movement.pos), target, 3)
         if path is not None:
             movement.pending.clear()
             movement.follow(path)
-            room.companion_objectives[pid] = ("fight", c.fighting, target)
+            room.companion_objectives[pid] = ("fight", camp, target)
         return
     if old and old[0] == "fight":
         movement.pending.clear()
         room.companion_objectives.pop(pid, None)
         old = None
-    if old and old[0] == "chest":
+    if old and old[0] in ("chest", "enemy"):
         node = c.node(old[1])
         if node is not None and node["state"] == NORMAL and not c.locked(old[1]):
-            return
+            if old[0] == "chest" or (int(node["curX"]), int(node["curY"])) == old[2]:
+                return
         movement.pending.clear()
         room.companion_objectives.pop(pid, None)
     if movement.pending:
         return
-    reserved = {o[1] for other, o in room.companion_objectives.items() if other != pid and o[0] == "chest"}
+    reserved = {o[1] for other, o in room.companion_objectives.items() if other != pid and o[0] in ("chest", "enemy")}
     prev = nav.paths(room.companion_tiles, movement.pos)
     candidates = []
     for camp, node in c.nodes.items():
@@ -359,6 +366,20 @@ def _companion_plan(s: GameSession, room: Room, c: CampaignMap, pid: int, moveme
         room.companion_objectives[pid] = ("chest", camp, target)
         movement.follow(path)
         return
+    if time.monotonic() >= room.companion_retry_at and s.ctx.world.settings.get("dungeon_companion_attack", True):
+        enemies = []
+        for camp, node in c.nodes.items():
+            if camp in reserved or not _companion_attackable(c, camp):
+                continue
+            target = int(node["curX"]), int(node["curY"])
+            path = nav.route(prev, target, 2)
+            if path is not None:
+                enemies.append((len(path), camp, target, path))
+        if enemies:
+            _, camp, target, path = min(enemies)
+            room.companion_objectives[pid] = ("enemy", camp, target)
+            movement.follow(path)
+            return
     # Explore distinct reachable areas rather than random points through walls.
     reserved_pos = {o[2] for other, o in room.companion_objectives.items() if other != pid}
     options = [p for p in prev if p not in reserved_pos and p not in room.companion_visited
@@ -371,6 +392,122 @@ def _companion_plan(s: GameSession, room: Room, c: CampaignMap, pid: int, moveme
     else:
         room.companion_objectives.pop(pid, None)
         movement.follow(nav.route(prev, c.pos, 3) or [])
+
+
+def _companion_attackable(c: CampaignMap, camp: int) -> bool:
+    node = c.node(camp)
+    # Do not take the final encounter, scripted fights or any boss away from the player.
+    return bool(node and node["state"] == NORMAL and node["masterType"] == MONSTER
+                and node["sonType"] != 2177 and not c.locked(camp)
+                and c.battle(camp) and not c.part("plots", camp)
+                and not c.part("wins", camp) and not c.part("random_bosses", camp)
+                and not _map_finished(c, camp))
+
+
+def _start_companion_battle(s: GameSession, room: Room, c: CampaignMap, pid: int, camp: int) -> None:
+    if s.battle is not None or c.fighting or room.companion_battle is not None or not _companion_attackable(c, camp):
+        return
+    encounter = c.battle(camp)
+    assert encounter is not None
+    target = room.companion_moves[pid].pos
+    nearby = {p: room.companions[p] for p, m in room.companion_moves.items()
+              if m.near(target, _companion_radius(s))}
+    # Reserve the real player's formation slot for a later controlled reinforcement.
+    spec = _with_team(s, dict(encounter), [], companions=nearby)
+    spec = spec | {"soldiers": [u for u in spec["soldiers"] if u["side"] != 1]}
+    room.companion_encounter, room.companion_target = camp, target
+    room.companion_initiator = pid
+
+    async def finished(battle: Battle, won: bool) -> None:
+        if s.campaign is not c or room.companion_battle is not battle:
+            return
+        room.companion_retry_at = time.monotonic() + (2 if won else 15)
+        for other, movement in room.companion_moves.items():
+            if movement.fighting:
+                movement.fighting = False
+                movement.pending.clear()
+                movement.updated = time.monotonic()
+                _companion_state(s, other, movement)
+        try:
+            if s.battle is battle:
+                await _battle_over(s, battle, camp, won)
+            elif won and not _map_finished(c, camp):
+                await _companion_map_victory(s, c, battle, camp)
+            else:
+                _node_update(s, camp, NORMAL)
+        finally:
+            if room.companion_battle is battle:
+                room.companion_battle = None
+                room.companion_encounter = 0
+
+    battle = Battle(spec, None, s.ctx.templates, s.ctx.clock, lambda *_: None,
+                    finished, settings=s.ctx.world.settings)
+    room.companion_battle = battle
+    node = c.node(camp)
+    assert node is not None
+    node["state"] = FIGHTING
+    _send(s, S_NODE, pb.CampaignNodeUpdateMsg(nodeId=node["nodeId"], nodeState=FIGHTING, userId=pid))
+    for other in nearby:
+        movement = room.companion_moves[other]
+        movement.fighting = True
+        movement.pending.clear()
+        _companion_state(s, other, movement)
+    battle.start()
+    battle.load_over()
+    s.log.info("companion battle started", companion=pid, node=camp, battle=battle.id)
+
+
+async def _companion_map_victory(s: GameSession, c: CampaignMap, battle: Battle, camp: int) -> None:
+    from .shop import place, save_with_mail
+    from . import events as hev
+
+    snap = s.snapshot
+    assert snap is not None and snap.leader is not None
+    before = snap.character.grades
+    gp = int(battle.spec.get("gpBonus", 0)) if _rewarded(s) else 0
+    gp = buffs.boost(gp, snap, buffs.EXP_BOOST, s.ctx.clock.now())
+    gp, world, rested = rules.exp_bonus(snap.character, s.ctx.world.settings, gp)
+    if gp:
+        rules.add_gp(snap, s.ctx.templates, gp)
+    loot = _dungeon_loot(s, battle, camp, True)
+    if loot.fallen:
+        kept, mailed = place(s, snap, s.player_id, loot.fallen, s.ctx.clock.now())
+        loot.items.extend(kept)
+        loot.letters.extend(mailed)
+        c.fallen.pop(loot.sign, None)
+    # Publish the node before awaiting persistence so it cannot be attacked twice.
+    _node_update(s, camp, DONE, fresh=True)
+    _dungeon_unlock(s, camp)
+    await save_with_mail(s, loot.letters, snap.character, snap.leader, *snap.pawns, *loot.items, *loot.quests)
+    if loot.items:
+        _send(s, S_ITEMS, rewards.items_msg(loot.items, s.player_id))
+        hev.items_gained(s)
+    if loot.quests:
+        _send(s, S_QUESTS, quest_update(loot.quests, rules.quest_bitmap(snap)))
+    for text in loot.texts:
+        _send(s, S_CHAT, pb.ChatChannelMsg(channel=3, encodeMsg=text))
+    if gp:
+        _send(s, S_CHAT, pb.ChatChannelMsg(channel=3, encodeMsg=rules.exp_text(gp, world, rested)))
+    await _offer_kills(s)
+    if snap.character.grades > before:
+        from .player import push_level
+        await push_level(s, before)
+    else:
+        await _push_player(s)
+
+
+def _join_companion_battle(s: GameSession, room: Room, c: CampaignMap, camp: int) -> bool:
+    battle = room.companion_battle
+    if battle is None or room.companion_encounter != camp or s.battle is not None or c.fighting:
+        return False
+    hero = player_hero(s, battle.spec, boosted(s))
+    if not battle.attach_player(hero, s):
+        return False
+    s.battle = battle
+    c.fighting = camp
+    _send(s, S_MAP_SYNC, map_sync(s, ARMY_FIGHTING))
+    _send(s, S_ARMY_POS, _army_brief(s, ARMY_FIGHTING))
+    return True
 
 
 async def _companion_walk(s: GameSession, room: Room, c: CampaignMap) -> None:
@@ -398,12 +535,23 @@ async def _companion_walk(s: GameSession, room: Room, c: CampaignMap) -> None:
                     await _gold_chest(s, camp, chest)
                     if s.campaign is not c:
                         return
-            if (not movement.fighting and c.fighting and s.battle is not None
-                    and movement.near(c.pos, _companion_radius(s))):
-                if s.battle.join(room.companions[pid], position=room.positions.get(pid, 0)):
+            if (objective and objective[0] == "enemy" and not movement.fighting
+                    and movement.near(objective[2], 2) and time.monotonic() >= room.companion_retry_at
+                    and _companion_attackable(c, objective[1])
+                    and movement.near((int(c.nodes[objective[1]]["curX"]), int(c.nodes[objective[1]]["curY"])), 2)):
+                room.companion_objectives.pop(pid, None)
+                _start_companion_battle(s, room, c, pid, objective[1])
+            battle = room.companion_battle or s.battle
+            target = room.companion_target if room.companion_battle is not None else c.pos
+            if (not movement.fighting and battle is not None
+                    and movement.near(target, _companion_radius(s))):
+                if battle.join(room.companions[pid], position=room.positions.get(pid, 0)):
                     movement.fighting = True
                     _companion_state(s, pid, movement)
         await asyncio.sleep(0.2)
+    if room.companion_map is c and room.companion_battle is not None:
+        room.companion_battle.cancel()
+        room.companion_battle = None
 
 
 def _companion_path(s: GameSession, path: list[tuple[int, int]]) -> None:
@@ -558,6 +706,14 @@ async def arrive(s: GameSession, msg: pb.CampaignReqMsg) -> None:
 
         await war_arrive(s, msg.paraInt1, node)
         return
+    moving = _moving_room(s)
+    if c is not None and moving is not None and moving.companion_battle is not None:
+        if node is not None and msg.paraInt1 == moving.companion_encounter:
+            _join_companion_battle(s, moving, c, msg.paraInt1)
+            return
+        # Do not start a second encounter or transition maps while the party is busy.
+        if node is not None and (node["masterType"] in (MONSTER, BOSS) or c.part("portals", msg.paraInt1)):
+            return
     # no campo a entrada das bases é state 9 e responde mesmo assim (visto 20261101 #6130)
     if (
         c is None
@@ -1046,6 +1202,9 @@ async def player_reinforce(s: GameSession, msg: pb.CampaignNodeMsg) -> None:
     c = s.campaign
     node = c.by_runtime(msg.campDataId) if c is not None else None
     camp = int(node["campDataId"]) if node is not None else 0
+    room = _moving_room(s)
+    if c is not None and room is not None and _join_companion_battle(s, room, c, camp):
+        return
     owner = next((m for m in mates(s) if m.battle is not None and m.campaign and m.campaign.fighting == camp), None)
     solo = c is None or c.run is None or int(_campaign_row(s, c.run.campaign_id).get("Capacity") or 0) <= 1
     if solo or c is None or owner is None or s.battle is not None or c.fighting or owner.battle is None:

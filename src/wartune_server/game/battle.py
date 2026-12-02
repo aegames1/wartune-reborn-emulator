@@ -342,6 +342,7 @@ class Battle:
         self._paused_at: float | None = None
         self._paused_total = 0.0
         self.loaded = False
+        self._late_player: Any = None
         self.auto = spec["attackModel"] == AUTO
         self._order: tuple[int, int] | None = None  # (skillId, quadro em que chegou)
         self._order_frame: int | None = None  # quadro da ordem usada no golpe atual do herói
@@ -404,7 +405,8 @@ class Battle:
         self._out(code, msg)
         self.viewers = [v for v in self.viewers if not v.gone.is_set()]  # espectador que caiu sai da lista
         for viewer in [*self.joined, *self.viewers]:
-            viewer.send(code, msg)
+            if viewer is not self._late_player:
+                viewer.send(code, msg)
 
     def watch(self, viewer: Any) -> bool:
         """Espectador entra (8985): o 157 com a vida de agora e, se já começou, o 156 (o cliente só anda com ele);
@@ -630,6 +632,43 @@ class Battle:
             self.joined.append(viewer)
         return True
 
+    def attach_player(self, hero: PlayerHero, viewer: Any) -> bool:
+        """Give a human control of a new hero in an already running autonomous battle."""
+        if self.player is not None or not self.running or self._skip or not (
+            self._side_alive(True) and self._side_alive(False)
+        ):
+            return False
+        taken = {u["pos"] for k in ("heroes", "soldiers", "pets") for u in self.spec.get(k, [])
+                 if u.get("side") == PLAYER_SIDE}
+        free = [p for p in (1, 3, 4, 6, 7, 9) if p not in taken]
+        if not free:
+            return False
+        msg = hero.msg
+        msg.pos = msg.pos if msg.pos in free else free[0]
+        msg.livingId = max([u.living_id for u in self.units] +
+                           [u["livingId"] for w in self._waves for u in w]) + 1
+        self._player_msg = msg
+        self.player = Unit(msg.livingId, PLAYER_SIDE, msg.hp, list(msg.skillId), hero.default_skill,
+                           {k: int(hero.stats.get(k, 0)) for k in STATS}, msg.maxHp or msg.hp, True, msg.sp)
+        self.player.resists = {k: v for k in RESIST_KEYS if (v := getattr(msg, k[0].lower() + k[1:]))}
+        self.units.append(self.player)
+        self._hero_skills = list(self.player.skills)
+        self._once = set(hero.once)
+        self.rune_items = {int(item.skillTempId): item for item in msg.item}
+        for item in self.rune_items.values():
+            item.battleId = self.id
+        self._passives(self.player, [*msg.skillId, *hero.passives])
+        # Late joining excludes troops and sylphs in this first implementation.
+        msg.pawnTempId = 0
+        msg.livingId2 = 0
+        del msg.changeSkillId[:]
+        self.auto = self.spec["attackModel"] == AUTO
+        self._late_player = viewer
+        self._paused_at = time.monotonic()
+        viewer.send(S_PREPARE, self.prepare_msg())
+        self.joined.append(viewer)
+        return True
+
     def _passives(self, unit: Unit, skills: Iterable[int]) -> None:
         """Skills passivas (``UseWay`` 2) viram buffers permanentes do herói no 157: (visto) tutorial_en #1466
         ``buffers {bufferId 1, templateId 30111, curTurn -1, seeType 1, exeWay 0, pressedNum 1}``."""
@@ -721,6 +760,11 @@ class Battle:
 
     def load_over(self) -> None:
         self.loaded = True
+        if self._late_player is not None:
+            viewer, self._late_player = self._late_player, None
+            if self._t0 is not None:
+                viewer.send(S_START, pb.BattleStartMsg(frame=self.frame, mainType=self.spec['battleType'], countDown=COUNTDOWN_MS))
+            self.resume()
 
     def pause(self) -> None:
         if self._paused_at is None:

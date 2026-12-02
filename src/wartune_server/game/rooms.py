@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from ..domain.models import PlayerSnapshot
 from .agent_movement import Movement
+from .battle import Battle
 
 PVE, PVP, VEHICLE = 0, 1, 2  # RoomMsg.roomType: campanha, PvP (sala de 2 a 4, visto 24/10 #11536) e veículo
 MAX_SEATS = 4  # o oficial tem 4 lugares (visto: ek sahne, capacity 4)
@@ -37,6 +38,11 @@ class Room:
     companion_snapshots: dict[int, PlayerSnapshot] = field(default_factory=dict)
     companion_moves: dict[int, Movement] = field(default_factory=dict)
     companion_map: object | None = None
+    companion_battle: Battle | None = None
+    companion_encounter: int = 0
+    companion_target: tuple[int, int] = (0, 0)
+    companion_initiator: int = 0
+    companion_retry_at: float = 0.0
     companion_objectives: dict[int, tuple[str, int, tuple[int, int]]] = field(default_factory=dict)
     companion_visited: set[tuple[int, int]] = field(default_factory=set)
     companion_tiles: frozenset[tuple[int, int]] = field(default_factory=frozenset)
