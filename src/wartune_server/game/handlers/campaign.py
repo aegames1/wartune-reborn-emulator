@@ -677,8 +677,20 @@ def player_hero(
     for name, value in stats.resists.items():  # gemas da guarda de batalha (HeroMsg.fireResi..reduceResi)
         setattr(msg, name, value)
     msg.skillId.extend(int(x) for x in leader.skill_script.split(",") if x)
-    runes = rune_skills(leader.rune_key, s.ctx.templates)
-    msg.skillId.extend(runes)
+    # Z/X slots are BattlePropItems, not ordinary shortcut skills.
+    slots = 2 if leader.grades >= int(rules.config(s.ctx.templates, "CarryTwoRune", "40")) else 1
+    learned = {entry.split(":")[0] for entry in leader.runes.split(",") if entry}
+    for pos, key in enumerate(leader.rune_key.split(",")[:slots]):
+        if key not in learned:
+            continue
+        row = s.ctx.templates.get("RuneTempInfos", key)
+        if row is None:
+            continue
+        skill_id = int(row.get("SkillTemplateId") or 0)
+        count = int(row.get("UseCount") or 0)
+        if skill_id and count and s.ctx.templates.get("SkillTempInfos", skill_id):
+            msg.item.add(userId=msg.userId, uItemId=pos, bagPos=pos, tempId=int(key),
+                         skillTempId=skill_id, count=count, sonType=int(row["SonType"]))
     army, _ = outer_city.army_soldiers(snap, s.ctx.templates)
     # tropa: o contrato 7 (+10%) e o pergaminho 46 "Troop Count +{Grades}%" (dedução: a tropa é a vida do exército)
     troop = buffs.percent(snap, s.ctx.templates, buffs.TROOP, now)
@@ -698,7 +710,6 @@ def player_hero(
         int(tpl_row.get("DefaultSkill", 0)),
         passives=passive_skills(snap, s.ctx.templates),
         army=tuple(army),
-        once=frozenset(runes),
         pet=pet,
         on_awake=on_awake,
     )

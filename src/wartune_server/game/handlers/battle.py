@@ -52,7 +52,21 @@ async def trial_prop(s: GameSession, msg: pb.BattleItemMsg) -> None:
     s.send(S_ITEM_RESULT, reply)
 
 
-@router.on(10499, 10509)
+@router.on(10499)
+async def rune_item(s: GameSession, msg: pb.BattleItemMsg) -> None:
+    battle = _battle(s, msg.battleId)
+    if battle is None:
+        return
+    item = None if s in battle.joined or s in battle.viewers else battle.use_rune(msg.userId, msg.skillTempId)
+    if item is None:
+        await battle_item(s, msg)
+        return
+    reply = pb.ItemUseResultMsg(uItemId=item.uItemId, bagPos=item.bagPos, count=item.count, result=0)
+    reply.livingId, reply.tempId, reply.type = msg.userId, msg.skillTempId, BATTLE_ITEM
+    s.send(S_ITEM_RESULT, reply)
+
+
+@router.on(10509)
 async def battle_item(s: GameSession, msg: pb.BattleItemMsg) -> None:
     """Item e skill de casal: nenhum existe aqui ainda, então recusa (158). A Spire Rune sem carga cai aqui."""
     if _battle(s, msg.battleId) is None:

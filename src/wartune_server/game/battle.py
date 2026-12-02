@@ -380,6 +380,9 @@ class Battle:
         self._wave = [u for u in self.units if u.side != PLAYER_SIDE]  # quem conta os turnos do pulo
         # cargas das Spire Runes (skill -> quantas), do ``HeroMsg.trials`` do jogador
         self.trials = {int(t.skillId): int(t.count) for t in player.msg.trials} if player is not None else {}
+        self.rune_items = {int(item.skillTempId): item for item in player.msg.item} if player is not None else {}
+        for item in self.rune_items.values():
+            item.battleId = self.id
         self.player = next((u for u in self.units if u.is_player), None)
         self.wound = self.hurt = 0  # dano causado e sofrido pelo lado do jogador (relatório 137 da masmorra)
         if player is not None and self.player is not None:
@@ -739,6 +742,18 @@ class Battle:
         """Termina já (8727, "encerrar a luta" do torneio de fadas): o resto é resolvido sem 153."""
         self._skip = True
         self.set_auto(True)
+
+    def use_rune(self, living_id: int, skill_id: int) -> pb.BattleItemMsg | None:
+        """Queue an equipped rune via 10499 and consume one battle-local charge."""
+        p = self.player
+        item = self.rune_items.get(skill_id)
+        if (p is None or living_id != p.living_id or not p.alive or item is None
+                or item.count <= 0 or self._qte is not None or self._order is not None
+                or self.auto or not self._affordable(skill_id)):
+            return None
+        self._order = (skill_id, self.frame)
+        item.count -= 1
+        return item
 
     def use_trial(self, skill_id: int) -> int | None:
         """10507: uma Spire Rune (skill 101-104) vira a próxima ação do herói. Devolve as cargas que sobram, ou
