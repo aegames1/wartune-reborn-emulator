@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 from collections.abc import Iterable
 from datetime import datetime
-from functools import cache
+from weakref import WeakKeyDictionary
 
 from ..domain.models import BagType, Character, Item, PlayerSnapshot
 from ..protocol.messages import wartune_pb2 as pb
@@ -21,7 +21,8 @@ BAG_BASE = 42  # PlayerInfo.bagDefaultCount
 RENTAL_SIZE = 217  # PlayerInfo.PLAYER_BAG_MAX_1 (mochila alugada)
 STORE_SIZE = 12  # bancada: 0 equipamento, 1 pedra da sorte; 0..11 na decomposição
 RANDOM_SKILLS = range(70000, 77200)  # SkillTempInfos dos atributos sorteados (randomSkill)
-_random_pool: list[int] = []
+_random_pools: WeakKeyDictionary[GameTemplates, list[int]] = WeakKeyDictionary()
+_band_cache: WeakKeyDictionary[GameTemplates, dict[int, list[list[int]]]] = WeakKeyDictionary()
 # (dedução) os tipos 701-711 (Power ... Live): os sorteados nas capturas são 702-711 (711 só turco: Kronos' Authority);
 # 701 é da mesma família (7xx01-7xx11); 721 e 751-771 ficam de fora. TODO(inventado): 701 entra sem amostra
 RANDOM_TYPES = range(701, 712)
@@ -77,21 +78,23 @@ def random_skill_pool(templates: GameTemplates) -> list[int]:
     """Atributos que o refino (8336) e a carta da masmorra sorteiam."""
     # Grades 0 são placeholders (+0 com valor 500000, "Troop Count" inteiro): nenhum dos 7 atributos
     # sorteados na captura inglesa tem Grades 0 (têm 2 a 4); os demais têm 1 a 10
-    if not _random_pool:
-        _random_pool.extend(
+    if templates not in _random_pools:
+        _random_pools[templates] = list(
             int(r["TemplateId"])
             for r in templates.rows("SkillTempInfos")
             if int(r["TemplateId"]) in RANDOM_SKILLS
             and int(r.get("Grades") or 0) > 0
             and templates.get("SkillPropertyTempInfos", int(r["TemplateId"]))
         )
-    return _random_pool
+    return _random_pools[templates]
 
 
-@cache
 def _bands(templates: GameTemplates) -> dict[int, list[list[int]]]:
     """Tipo -> faixas de atributos: cada faixa é uma subida de ``Grades`` (2, 3, 4 | 2, 4, 6 | ...; ``Grades`` 0 fica
     de fora), na ordem do id."""
+    cached = _band_cache.get(templates)
+    if cached is not None:
+        return cached
     out: dict[int, list[list[int]]] = {}
     last: dict[int, int] = {}
     for r in sorted(templates.rows("SkillTempInfos"), key=lambda r: int(r["TemplateId"])):
@@ -103,6 +106,7 @@ def _bands(templates: GameTemplates) -> dict[int, list[list[int]]]:
             bands.append([])
         bands[-1].append(sid)
         last[sid // 100] = grade
+    _band_cache[templates] = out
     return out
 
 
