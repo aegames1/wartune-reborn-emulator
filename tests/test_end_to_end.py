@@ -170,4 +170,8 @@ async def test_new_account_reaches_login_state(tmp_path: Path) -> None:
         await http.close()
         tcp.close()
         server.acceptor.close_all()
-        await services.database.dispose()
+        try:
+            await asyncio.wait_for(server.acceptor.wait_closed(), timeout=10)
+            await tcp.wait_closed()
+        finally:
+            await services.database.dispose()
