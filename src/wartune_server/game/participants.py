@@ -104,7 +104,7 @@ def _progression(snap: PlayerSnapshot, templates: GameTemplates, rng: random.Ran
     if grade >= 20:
         # Six normal gem families; use the class attack plus both defenses and HP.
         # The IDs and attributes come from the existing client item catalog.
-        gem_level = min(9, max(1, round(grade / 7 * (0.7 + quality * 0.65))))
+        gem_level = min(9, max(1, round(grade / 6 * (0.7 + quality * 0.65))))
         c.store_grade = min(80, round(grade * quality * 0.85))
         families = (3 if job == 3 else 1, 2, 4, 6)
         for item in snap.items:
@@ -128,7 +128,7 @@ def _progression(snap: PlayerSnapshot, templates: GameTemplates, rng: random.Ran
             item.joins = joins + [-1] * (4 - len(joins))
 
     if grade >= 20:
-        desired = min(10, max(1, round(grade * quality / 5)))
+        desired = min(10, max(1, round(grade * quality / 4)))
         for kind, field in rules.GUILD_SKILL_FIELDS.items():
             if kind == rules.GUILD_GOLD:
                 continue
@@ -144,7 +144,7 @@ def _progression(snap: PlayerSnapshot, templates: GameTemplates, rng: random.Ran
         level = _number(row, "BuildingGrade")
         if kind not in rules.HERO_TECH or not 0 < level <= target:
             continue
-        if max(_number(row, "NeedGrades"), _number(row, "PlayerGrade"),
+        if max(_number(row, "NeedGrades"), _number(row, "PlayerGrades"),
                _number(effect, "PlayerGrade")) > grade:
             continue
         if level > _number(chosen.get(kind, {}), "BuildingGrade"):
@@ -180,6 +180,7 @@ def generate_character(
     IDs here are local placeholders; activities assign their own public IDs.
     """
     rng = random.Random(seed)
+    quality = min(1.0, max(0.0, quality))
     grade = max(1, grade)
     tpl = templates.hero(job.value)
     character = Character(

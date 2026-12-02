@@ -90,8 +90,9 @@ class Rooms:
             snapshot.character.id = pid
             for member in snapshot.heroes:
                 member.id = member.character_id = pid
-            for item in snapshot.items:
+            for index, item in enumerate(snapshot.items, 1):
                 item.character_id = item.object_id = pid
+                item.id = index
             for entity in [*snapshot.buildings, *snapshot.stars]:
                 entity.character_id = pid
             if snapshot.systems is not None:

@@ -43,3 +43,49 @@ def test_generated_party_classes_and_independence():
     owner.leader.power += 99999
     owner.items.clear()
     assert companion_party(owner, templates, now, 3, seed="party") == party
+
+
+
+def test_companion_snapshot_retained_for_inspection():
+    from wartune_server.game.rooms import Rooms
+    from wartune_server.domain.models import Account, Character, Hero, Item, BagType, PlayerSnapshot
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    server = GameServer(1, "test", "", "", 0, 0, now)
+    snap = PlayerSnapshot(
+        Account("bot", "", now), server, Character(0, 1, now, id=0, job=1),
+        heroes=[Hero(0, 1, "bot", id=0)],
+        items=[Item(0, 1011304, bag_type=BagType.HERO, object_id=0)],
+    )
+    rooms = Rooms()
+    room = rooms.create(1, 2, "")
+    pid = rooms.add_companion(room, {"nickName": "bot"}, snap)
+    assert pid is not None
+    assert room.companion_snapshots[pid] is snap
+    assert snap.character.id == snap.leader.id == snap.items[0].object_id == pid
+    assert snap.items[0].id == 1
+    rooms.leave(pid)
+    assert pid not in room.companion_snapshots
+
+
+def test_real_template_companion_ratings():
+    """Diagnostic with real client templates; run with pytest -s to show ratings."""
+    import asyncio
+    from pathlib import Path
+    import pytest
+
+    path = Path("data/templates/tempinfos.xml")
+    if not path.exists():
+        pytest.skip("real client templates unavailable")
+    templates = asyncio.run(GameTemplates.load(path))
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    server = GameServer(1, "test", "", "", 0, 0, now)
+    for grade in (25, 35, 45, 55):
+        for job in (Job.MALE_WARRIOR, Job.MALE_HUNTER, Job.MALE_WIZARD):
+            ratings = [
+                generate_character(templates, server, now, grade=grade, job=job,
+                                   name="test", seed=str(i), quality=0.83).character.fighting_capacity
+                for i in range(10)
+            ]
+            print(f"level={grade} class={job.name} BR min/avg/max={min(ratings)}/{sum(ratings)//len(ratings)}/{max(ratings)}")
+            assert min(ratings) > 0
