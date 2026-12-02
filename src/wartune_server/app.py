@@ -59,16 +59,22 @@ class Services:
     states: server_state.ServerStates
 
 
-async def build_services(settings: Settings, clock: Clock | None = None) -> Services:
+async def build_services(
+    settings: Settings, clock: Clock | None = None, *, template_catalog: GameTemplates | None = None
+) -> Services:
     clock = clock or SystemClock()
     gameday.set_timezone(settings.game_timezone)
     database = Database(settings.database_url, echo=settings.database_echo)
     try:
         await database.migrate()
-        templates, keys = await asyncio.gather(
-            _templates(database, settings),
-            asyncio.to_thread(LoginKeyPair.load_or_create, settings.rsa_key_file),
-        )
+        if template_catalog is None:
+            templates, keys = await asyncio.gather(
+                _templates(database, settings),
+                asyncio.to_thread(LoginKeyPair.load_or_create, settings.rsa_key_file),
+            )
+        else:
+            templates = template_catalog
+            keys = await asyncio.to_thread(LoginKeyPair.load_or_create, settings.rsa_key_file)
         await _register_server(database, settings, keys, clock)
 
         def uow() -> SqlAlchemyUnitOfWork:
