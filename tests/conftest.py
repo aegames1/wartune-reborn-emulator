@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import secrets
+import shutil
+import sqlite3
 from collections.abc import AsyncIterator, Callable
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -34,15 +38,40 @@ def fixed_target(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(battle.Battle, "__init__", fixed)
 
 
+@pytest.fixture(scope="session")
+async def migrated_database(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Run the real migrations once per test session (once per xdist worker)."""
+    directory = tmp_path_factory.mktemp("database-template")
+    source = directory / "migrated.db"
+    db = Database(f"sqlite+aiosqlite:///{source}")
+    try:
+        await db.migrate()
+    finally:
+        await db.dispose()
+
+    # SQLite's backup API includes committed WAL contents in a standalone file.
+    # Close both connections explicitly so Windows can release the file handles.
+    snapshot = directory / "snapshot.db"
+    with closing(sqlite3.connect(source)) as original, closing(sqlite3.connect(snapshot)) as destination:
+        original.backup(destination)
+        destination.execute("PRAGMA journal_mode=DELETE")
+    return snapshot
+
+
 @pytest.fixture
-async def database(tmp_path) -> AsyncIterator[Database]:  # type: ignore[no-untyped-def]
-    db = Database(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
-    await db.migrate()
-    async with SqlAlchemyUnitOfWork(db.sessions) as uow:
-        await uow.servers.upsert(GameServer(1, "S1 - Teste", "local_0001", "127.0.0.1", 8080, 5000, datetime.now(UTC)))
-        await uow.commit()
-    yield db
-    await db.dispose()
+async def database(tmp_path: Path, migrated_database: Path) -> AsyncIterator[Database]:
+    path = tmp_path / "test.db"
+    shutil.copyfile(migrated_database, path)
+    db = Database(f"sqlite+aiosqlite:///{path}")
+    try:
+        async with SqlAlchemyUnitOfWork(db.sessions) as uow:
+            await uow.servers.upsert(
+                GameServer(1, "S1 - Teste", "local_0001", "127.0.0.1", 8080, 5000, datetime.now(UTC))
+            )
+            await uow.commit()
+        yield db
+    finally:
+        await db.dispose()
 
 
 @pytest.fixture
