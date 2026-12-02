@@ -8,8 +8,8 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from test_web_campaigns_0166 import PATH, base, rec, templates, BUNDLE, map1311_fixture
-from test_web_branches_0171 import route
+from .test_web_campaigns_0166 import PATH, base, rec, templates, BUNDLE, map1311_fixture
+from .test_web_branches_0171 import route
 
 spec = importlib.util.spec_from_file_location('web_void_0172', PATH.with_name('0172_web_void.py'))
 m = importlib.util.module_from_spec(spec)
