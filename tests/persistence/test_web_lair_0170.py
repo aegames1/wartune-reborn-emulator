@@ -2,7 +2,7 @@
 import copy
 import importlib.util
 
-from test_web_campaigns_0166 import PATH, base, subset, templates
+from .test_web_campaigns_0166 import PATH, base, subset, templates
 
 spec = importlib.util.spec_from_file_location('web_lair_0170', PATH.with_name('0170_web_lair_collection.py'))
 m = importlib.util.module_from_spec(spec)
