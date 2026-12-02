@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from test_web_campaigns_0166 import PATH, base, map1311_fixture, templates
+from .test_web_campaigns_0166 import PATH, base, map1311_fixture, templates
 
 spec = importlib.util.spec_from_file_location('web_compatibility_0173', PATH.with_name('0173_web_compatibility.py'))
 m = importlib.util.module_from_spec(spec)
