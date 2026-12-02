@@ -1144,11 +1144,14 @@ def _copy[M: Message](src: Message, dst: M) -> M:
 @router.on(8199)
 async def equip_look(s: GameSession, msg: pb.DetailReqMsg) -> None:
     """Ficha de outro jogador (4125): equipamento do líder e os atributos dele."""
-    other = s.ctx.online.get(msg.otherId)
-    try:
-        snap = other.snapshot if other is not None and other.snapshot else await s.ctx.characters.snapshot(msg.otherId)
-    except Exception:  # noqa: BLE001  (id que não existe)
-        snap = None
+    room = s.ctx.rooms.of(s.player_id)
+    snap = room.companion_snapshots.get(msg.otherId) if room else None
+    if snap is None:
+        other = s.ctx.online.get(msg.otherId)
+        try:
+            snap = other.snapshot if other is not None and other.snapshot else await s.ctx.characters.snapshot(msg.otherId)
+        except Exception:  # noqa: BLE001  (id que não existe)
+            snap = None
     if snap is None or snap.leader is None:
         s.log.info("8199 recusado: jogador não encontrado", pedido=str(msg))
         return

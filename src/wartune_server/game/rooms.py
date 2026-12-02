@@ -10,6 +10,8 @@ from __future__ import annotations
 import itertools
 from dataclasses import dataclass, field
 
+from ..domain.models import PlayerSnapshot
+
 PVE, PVP, VEHICLE = 0, 1, 2  # RoomMsg.roomType: campanha, PvP (sala de 2 a 4, visto 24/10 #11536) e veículo
 MAX_SEATS = 4  # o oficial tem 4 lugares (visto: ek sahne, capacity 4)
 NAME_NEW = "Select a campaign."  # nome de sala sem campanha escolhida (visto: 191924 #3737, #3739)
@@ -31,6 +33,7 @@ class Room:
     state: int = IN_USE  # RoomMsg/RoomStateRspMsg.roomState (5037)
     type: int = PVE  # RoomMsg.roomType
     companions: dict[int, dict] = field(default_factory=dict)
+    companion_snapshots: dict[int, PlayerSnapshot] = field(default_factory=dict)
     positions: dict[int, int] = field(default_factory=dict)  # userId -> heroPos da formação da equipe (8277)
 
     def __post_init__(self) -> None:
@@ -76,13 +79,24 @@ class Rooms:
         self._of[player_id] = room.id
         return True
 
-    def add_companion(self, room: Room, hero: dict) -> int | None:
+    def add_companion(self, room: Room, hero: dict, snapshot: PlayerSnapshot | None = None) -> int | None:
         if room.type != PVE or room.state != IN_USE or OPEN not in room.seats:
             return None
         pid = next(self._companion_ids)
         if not self.join(room, pid):
             return None
         room.companions[pid] = dict(hero, userId=pid, heroId=pid, side=1, type=1)
+        if snapshot is not None:
+            snapshot.character.id = pid
+            for member in snapshot.heroes:
+                member.id = member.character_id = pid
+            for item in snapshot.items:
+                item.character_id = item.object_id = pid
+            for entity in [*snapshot.buildings, *snapshot.stars]:
+                entity.character_id = pid
+            if snapshot.systems is not None:
+                snapshot.systems.character_id = pid
+            room.companion_snapshots[pid] = snapshot
         room.ready.add(pid)
         return pid
 
@@ -100,6 +114,7 @@ class Rooms:
         room.ready.discard(player_id)
         room.rewarded.discard(player_id)
         room.companions.pop(player_id, None)
+        room.companion_snapshots.pop(player_id, None)
         room.positions.pop(player_id, None)
         del self._of[player_id]
         return room, False

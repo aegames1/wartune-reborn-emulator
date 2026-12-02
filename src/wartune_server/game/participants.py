@@ -8,12 +8,12 @@ import random
 from datetime import datetime
 from typing import Any
 
-from ..domain.models import Account, BagType, Character, GameServer, Hero, Item, Job, PlayerSnapshot, PlayerSystems
+from ..domain.models import Account, BagType, Building, Character, GameServer, Hero, Item, Job, PlayerSnapshot, PlayerSystems, Star, StarBag
 from ..templates.repository import GameTemplates, Row
 from . import bag, rules
 from .arena import NAMES, copy_hero
 
-# Normal equipment only; fashion and advanced systems can be added independently.
+# Normal combat equipment; secondary progression is generated separately.
 GEAR_TYPES = (101, 103, 104, 106, 107, 108)
 
 
@@ -77,7 +77,9 @@ def _equip(snap: PlayerSnapshot, templates: GameTemplates, rng: random.Random, q
         # Choose from the highest available level tier, with quality controlling
         # the strength of the piece rather than inheriting the owner's equipment.
         tier = max(_number(row, "NeedGrades") for row in rows)
-        rows = [row for row in rows if _number(row, "NeedGrades") == tier]
+        rows = [row for row in rows if _number(row, "NeedGrades") >= tier - 5]
+        best_profile = max(_number(row, "Profile") for row in rows)
+        rows = [row for row in rows if _number(row, "Profile") >= max(1, best_profile - 1)]
         rows.sort(key=lambda row: (
             sum(max(0, _number(row, stat)) for stat in rules.STAT_KEYS.split()),
             _number(row, "TemplateId"),
@@ -85,11 +87,88 @@ def _equip(snap: PlayerSnapshot, templates: GameTemplates, rng: random.Random, q
         for pos in bag.HERO_SLOTS[son]:
             q = min(1.0, max(0.0, quality + rng.uniform(-0.15, 0.15)))
             row = rows[round(q * (len(rows) - 1))]
-            enhance = min(_number(row, "StrengthenMax"), max(0, round(leader.grades * q / 10)))
-            snap.items.append(Item(
+            enhance = min(_number(row, "StrengthenMax"), max(0, round(leader.grades * (0.15 + q * 0.22))))
+            item = Item(
                 leader.character_id, _number(row, "TemplateId"), bag_type=BagType.HERO,
                 object_id=leader.id, pos=pos, strengthen_grade=enhance,
-            ))
+            )
+            item.random_skills = bag.roll_random_skills(templates, item.template_id, rng)
+            snap.items.append(item)
+
+
+def _progression(snap: PlayerSnapshot, templates: GameTemplates, rng: random.Random, quality: float) -> None:
+    """Generate legal secondary progression, not a multiplier on final combat stats."""
+    c = snap.character
+    grade = c.grades
+    job = rules.job_type(c.job)
+    if grade >= 20:
+        # Six normal gem families; use the class attack plus both defenses and HP.
+        # The IDs and attributes come from the existing client item catalog.
+        gem_level = min(9, max(1, round(grade / 7 * (0.7 + quality * 0.65))))
+        c.store_grade = min(80, round(grade * quality * 0.85))
+        families = (3 if job == 3 else 1, 2, 4, 6)
+        for item in snap.items:
+            row = templates.get("ItemTempInfos", item.template_id) or {}
+            holes = min(3, max(_number(row, "Property1"), 1 + int(grade >= 25) + int(grade >= 35)))
+            selected = list(families)
+            # Always favor attack, alternate defensive sockets across pieces.
+            tail = selected[1:]
+            rng.shuffle(tail)
+            selected = selected[:1] + tail
+            joins = []
+            for family in selected[:holes]:
+                level = gem_level
+                while level > 0:
+                    tid = 2050000 + family * 100 + level
+                    gem = templates.get("ItemTempInfos", tid)
+                    if gem and gem.get("SonType") == "205" and _number(gem, "NeedGrades") <= grade:
+                        break
+                    level -= 1
+                joins.append(tid if level else 0)
+            item.joins = joins + [-1] * (4 - len(joins))
+
+    if grade >= 20:
+        desired = min(10, max(1, round(grade * quality / 5)))
+        for kind, field in rules.GUILD_SKILL_FIELDS.items():
+            if kind == rules.GUILD_GOLD:
+                continue
+            levels = [_number(r, "Levels") for r in templates.find("ConsortiaLevelInfos", Types=kind)]
+            setattr(c, field, max((level for level in levels if level <= desired), default=0))
+
+    # One normal academy technology per effect; no advanced technologies at low levels.
+    target = max(1, round(grade * (0.4 + quality * 0.4)))
+    chosen: dict[int, Row] = {}
+    for row in templates.find("BuildingTempInfos", MasterType=rules.TECH_ATTR):
+        effect = templates.get("EffectTempInfos", _number(row, "Property1")) or {}
+        kind = _number(effect, "PropertyType1")
+        level = _number(row, "BuildingGrade")
+        if kind not in rules.HERO_TECH or not 0 < level <= target:
+            continue
+        if max(_number(row, "NeedGrades"), _number(row, "PlayerGrade"),
+               _number(effect, "PlayerGrade")) > grade:
+            continue
+        if level > _number(chosen.get(kind, {}), "BuildingGrade"):
+            chosen[kind] = row
+    snap.buildings.extend(Building(c.id or 0, _number(row, "TemplateId")) for row in chosen.values())
+
+    # Astral slots and unique families follow the same rules as normal equipment.
+    stats = ("MagicAttack" if job == 3 else "Attack", "Defence", "MagicDefence", "Live", "Parry", "ForceHit")
+    for pos, stat in enumerate(stats[:min(8, grade // 10)]):
+        candidates = [
+            row for row in templates.rows("starTempInfos")
+            if _number(row, stat) > 0 and 2 <= _number(row, "Profile") <= 5
+            and _number(row, "NeedGrades") <= grade
+            and not any(
+                (templates.get("starTempInfos", s.template_id) or {}).get("MasterType") == row.get("MasterType")
+                for s in snap.stars
+            )
+        ]
+        if candidates:
+            candidates.sort(key=lambda row: (_number(row, stat), _number(row, "TemplateId")))
+            row = candidates[round(quality * (len(candidates) - 1))]
+            snap.stars.append(Star(c.id or 0, _number(row, "TemplateId"),
+                                   bag_type=StarBag.EQUIP, pos=pos,
+                                   grade=min(10, max(1, round(grade * quality / 5)))))
 
 
 def generate_character(
@@ -121,13 +200,14 @@ def generate_character(
     )
     _skills(hero, templates, tpl.job, rng)
     _equip(snap, templates, rng, quality)
+    _progression(snap, templates, rng, quality)
     character.fighting_capacity = rules.leader_stats(snap, templates, now).fighting_capacity
     return snap
 
 
-def companion_party(
+def companion_snapshots(
     owner: PlayerSnapshot, templates: GameTemplates, now: datetime, count: int, *, seed: str,
-) -> list[dict[str, Any]]:
+) -> list[PlayerSnapshot]:
     """Cover missing classes first, then fill remaining seats with varied builds."""
     rng = random.Random(seed)
     own_class = rules.job_type(owner.character.job)
@@ -140,7 +220,14 @@ def companion_party(
         job = Job(job_type + rng.choice((0, 3)))
         snap = generate_character(
             templates, owner.server, now, grade=owner.character.grades, job=job,
-            name=name, seed=f"{seed}:{index}", quality=rng.uniform(0.5, 0.8),
+            name=name, seed=f"{seed}:{index}", quality=rng.uniform(0.72, 0.95),
         )
-        result.append(copy_hero(snap, templates, now) | {"userPics": job.value})
+        result.append(snap)
     return result
+
+
+def companion_party(
+    owner: PlayerSnapshot, templates: GameTemplates, now: datetime, count: int, *, seed: str,
+) -> list[dict[str, Any]]:
+    return [copy_hero(snap, templates, now) | {"userPics": snap.character.job}
+            for snap in companion_snapshots(owner, templates, now, count, seed=seed)]

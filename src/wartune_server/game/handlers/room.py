@@ -85,16 +85,18 @@ def _fill_companions(s: GameSession, room: Room) -> None:
         return
     if s.snapshot is None or s.snapshot.leader is None:
         return
-    from ..participants import companion_party
+    from ..arena import copy_hero
+    from ..participants import companion_snapshots
 
     owner_pos = s.snapshot.leader.fight_pos
     # TeamSortFrame displays only positions 1, 3, 4, 6, 7 and 9.
     free = [pos for pos in (4, 7, 1, 3, 6, 9) if pos != owner_pos]
-    for pos, hero in zip(free, companion_party(
+    for pos, snap in zip(free, companion_snapshots(
         s.snapshot, s.ctx.templates, s.ctx.clock.now(), room.capacity - 1,
         seed=f"dungeon:{s.player_id}:{room.id}",
     )):
-        pid = s.ctx.rooms.add_companion(room, hero)
+        hero = copy_hero(snap, s.ctx.templates, s.ctx.clock.now()) | {"userPics": snap.character.job}
+        pid = s.ctx.rooms.add_companion(room, hero, snap)
         if pid is None:
             break
         room.positions[pid] = pos
