@@ -188,9 +188,22 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
             )
             del objects
             entry["objects"] = dict(counts.most_common(35))
+            entry["key_objects"] = {
+                name: counts[name] for name in (
+                    "wartune_server.templates.repository.GameTemplates",
+                    "wartune_server.domain.world.World",
+                    "wartune_server.game.session.GameContext",
+                    "wartune_server.game.session.GameSession",
+                    "wartune_server.persistence.database.Database",
+                    "wartune_server.app.GameServerApp",
+                    "wartune_server.game.battle.Battle",
+                    "sqlalchemy.ext.asyncio.engine.AsyncEngine",
+                    "aiosqlite.core.Connection",
+                )
+            }
             entry["gc_generation_counts"] = gc.get_count()
         with open(path, "a", encoding="utf-8") as log:
-            log.write(json.dumps(entry) + "\\n")
+            log.write(json.dumps(entry) + "\n")
 
     record("start")
     try:
