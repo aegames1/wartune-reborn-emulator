@@ -4,7 +4,7 @@ import importlib.util
 
 import pytest
 
-from test_web_campaigns_0166 import BUNDLE, PATH, base, map1311_fixture, rec, templates
+from .test_web_campaigns_0166 import BUNDLE, PATH, base, map1311_fixture, rec, templates
 
 spec = importlib.util.spec_from_file_location('web_interactions_0168', PATH.with_name('0168_web_interactions.py'))
 m = importlib.util.module_from_spec(spec)
