@@ -4,7 +4,7 @@ import importlib.util
 
 import pytest
 
-from test_web_campaigns_0166 import BUNDLE, PATH, base, rec, templates
+from .test_web_campaigns_0166 import BUNDLE, PATH, base, rec, templates
 
 spec = importlib.util.spec_from_file_location('web_arrivals_0167', PATH.with_name('0167_web_arrivals.py'))
 m = importlib.util.module_from_spec(spec)
