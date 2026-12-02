@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from test_web_elemental_0175 import BUNDLE, fixtures, items, local, PATH
+from .test_web_elemental_0175 import BUNDLE, fixtures, items, local, PATH
 
 spec = importlib.util.spec_from_file_location('web_elemental_0176', PATH.with_name('0176_web_elemental_flash.py'))
 m = importlib.util.module_from_spec(spec)
