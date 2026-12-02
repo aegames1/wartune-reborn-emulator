@@ -124,4 +124,8 @@ async def logged_in(
         await http.close()
         tcp.close()
         server.acceptor.close_all()
-        await services.database.dispose()
+        try:
+            await asyncio.wait_for(server.acceptor.wait_closed(), timeout=10)
+            await tcp.wait_closed()
+        finally:
+            await services.database.dispose()
