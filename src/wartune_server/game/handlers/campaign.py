@@ -2340,8 +2340,14 @@ async def campaign_finish(s: GameSession, msg: pb.CampaignReqMsg) -> None:
     if msg.paraInt1 == 2 and c.run is not None and s.ctx.rooms.of(s.player_id) is None:
         await dungeon_enter(s, pb.CampaignReqMsg(paraInt1=1, paraInt2=c.run.campaign_id))
         return
+    room = s.ctx.rooms.of(s.player_id)
     s.campaign = None
     _send(s, S_CAMPAIGN_FINISH)
+    if room is not None and room.type == PVE and c.run is not None:
+        from .room import return_from_campaign
+
+        return_from_campaign(s, room)
+        return
     # (visto) recria a cidade do céu (4595, e o 4597 de quem está lá) só depois do tutorial: oficial_20261023-171155-1
     # #2936-#2937 e #4180-#4181 (noviceProcess 33000), oficial_20261023-215937-1 #728-#732 (35000); sem 4595 na
     # tutorial_en #1124-#3183 (24000-28000) e na oficial_encantar #726, #1581 (28500). (dedução) o corte em 30000

@@ -165,6 +165,43 @@ def _sync(s: GameSession, room: Room) -> None:
             other.send(S_MEMBERS, members)
 
 
+def return_from_campaign(s: GameSession, room: Room) -> None:
+    """Rebuild the waiting-room model after 134, retaining the selected dungeon and party."""
+    from .army import S_TEAM_POS, team_pos
+
+    # Other real members may still be dismissing their reward screens.
+    # Only reset the room when the last real member has returned.
+    if not any(other.campaign is not None and other.campaign.run is not None
+               for pid in room.members if (other := s.ctx.online.get(pid)) is not None):
+        room.state = IN_USE
+        room.ready = set(room.companions)
+        room.rewarded.clear()
+        room.encounters.cancel()
+        room.companion_map = None
+        room.companion_moves.clear()
+        room.companion_objectives.clear()
+        room.companion_visited.clear()
+        room.companion_retry_at.clear()
+        room.companion_finalizing = False
+
+    # 12 recreates RoomInfo (owner, capacity, campaign); 17/32/120 alone
+    # cannot reliably recover a room model disposed by the campaign client.
+    for pid in room.members:
+        other = s.ctx.online.get(pid)
+        if other is None or other.campaign is not None:
+            continue
+        other.send(S_ROOM, _room_msg(other, room))
+        other.send(S_PLACE, pb.PlaceStateRspMsg(placeState=room.seats))
+        other.send(S_EDIT, _edit_msg(other, room))
+        other.send(S_MEMBERS, _members_msg(other, room))
+        other.send(S_READY, pb.PlayerReadyRspMsg(readyState=[
+            pb.PlayerreadyrspmsgPlayerReady(playerId=p, readyState=_ready_state(room, p))
+            for p in room.members
+        ]))
+        other.send(S_STATE, pb.RoomStateRspMsg(roomState=room.state))
+        other.send(S_TEAM_POS, team_pos(other))
+
+
 def _master_room(s: GameSession) -> Room | None:
     room = s.ctx.rooms.of(s.player_id)
     return room if room is not None and room.master == s.player_id else None

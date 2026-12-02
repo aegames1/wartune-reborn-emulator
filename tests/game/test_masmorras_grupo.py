@@ -179,3 +179,30 @@ def test_pesadelo_mais_forte_que_a_normal() -> None:
     normal, hard = made["9004"]["battles"]["207102"], made["9104"]["battles"]["208102"]
     assert hard["soldiers"][0]["hp"] == round(normal["soldiers"][0]["hp"] * 1.5)
     assert hard["gpBonus"] == round(normal["gpBonus"] * 1.2)
+
+
+async def test_completed_group_returns_to_reusable_room(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=33000) as a:
+        a.client.send(5023, pb.RoomReqMsg(capacity=4))
+        room_id = pb.RoomMsg.FromString(next(p.body for p in await a.idle() if p.code == 12)).roomId
+        a.client.send(5034, pb.RoomReqMsg(roomId=room_id, dungeonId=1, campaignId=9013))
+        await a.idle()
+        a.client.send(5039, pb.CampaignReqMsg(paraInt2=9013, paraBool1=False))
+        await a.until(83)
+        s = a.server.online.get(a.user_id)
+        assert s is not None and s.campaign is not None
+        _weak(a, 227108)
+        assert 135 in {p.code for p in await battle(a, 227108)}
+        a.client.send(5180, pb.CampaignReqMsg(paraInt1=1))
+        packets = await a.idle()
+        codes = [p.code for p in packets]
+        assert 134 in codes and 12 in codes and codes.index(134) < codes.index(12)
+        restored = pb.RoomMsg.FromString(next(p.body for p in packets if p.code == 12))
+        assert (restored.roomId, restored.masterId, restored.capacity, restored.campaignId, restored.roomState) == (
+            room_id, a.user_id, 4, 9013, 1,
+        )
+        assert {17, 32, 120, 24, 25, 4186} <= set(codes)
+        assert s.campaign is None
+        a.client.send(5039, pb.CampaignReqMsg(paraInt2=9013, paraBool1=True))
+        await a.until(83)
+        assert s.campaign is not None and s.campaign.run is not None and not s.campaign.run.rewarded
