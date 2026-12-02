@@ -21,7 +21,7 @@ Implementação: `src/wartune_server/config.py`.
 | `WARTUNE_RSA_KEY_FILE` | `data/rsa_private.pem` | criado na primeira execução |
 | `WARTUNE_SKIP_TUTORIAL` | `false` | faz o tutorial ([tutorial.md](tutorial.md)); `true` mantém o `noviceProcess` em no mínimo 19000 (cena do castelo) |
 | `WARTUNE_GM_SECRET` | vazio | segredo do painel GM do portal (`gm_secret` no `config.php`). Liga o `POST /gm/kick` (cabeçalho `X-GM-Secret`, campo `character_id`), que derruba o jogador e só responde depois que a sessão terminou, para o portal editar o banco sem o servidor desfazer. Também liga o `POST /gm/ban` ([administracao.md](administracao.md)). Vazio: as rotas não existem |
-| `WARTUNE_SOCKET_SESSION_TTL_SECONDS` | `1800` | sessão do login HTTP sem uso por esse tempo expira (renovada a cada uso: registro, novice, 20001) |
+| `WARTUNE_SOCKET_SESSION_TTL_SECONDS` | `1800` | sessão do login HTTP sem uso por esse tempo expira; enquanto o socket autenticado está conectado, não expira; ao desconectar, o TTL reinicia |
 | `WARTUNE_IDLE_TIMEOUT_SECONDS` | `300` | desconecta um socket ocioso |
 | `WARTUNE_RANKING_XML_DIR` | vazio | pasta `xml/` do site do jogo (o `TEMPLATE_PATH` do `config.xml`, ex.: `D:/xampp/htdocs/wartune-reborn/game/xml`). Com ela, o servidor grava os rankings principais, de eventos e torres (`game/rankings.py`, `game/leaderboards.py`) ao subir e a cada `WARTUNE_RANKING_SECONDS`. Vazio: o site serve o arquivo do espelho (jogadores do oficial). Com vários servidores no mesmo site, só um deve gravar |
 | `WARTUNE_RANKING_SECONDS` | `3600` | intervalo da gravação do ranking |

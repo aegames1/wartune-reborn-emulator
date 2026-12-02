@@ -6,6 +6,7 @@ from tests.game.harness import Game, logged_in
 from wartune_server.game.mail import send_system_mail
 from wartune_server.game.session import GameSession
 from wartune_server.protocol.messages import wartune_pb2 as pb
+from wartune_server.services.clock import FakeClock
 
 SMALL_BUGLE = 208003
 
@@ -71,3 +72,15 @@ async def test_player_mail_costs_gold_and_notifies(tmp_path: Path) -> None:
 
         bad = await a.http.post("/maillist", data={"userId": str(b.user_id), "key": a.key, "mailId": "0"})
         assert 'value="false"' in zlib.decompress(await bad.read()).decode()  # chave de outra conta
+
+
+async def test_mail_after_connected_session_ttl(tmp_path: Path) -> None:
+    clock = FakeClock()
+    async with logged_in(tmp_path, novice=19000, clock=clock) as a:
+        s = _session(a)
+        await a.idle()
+        clock.advance(7200)
+        mail = await send_system_mail(s.ctx, a.user_id, "Long session", "Still connected")
+        await a.until(148)
+        assert f'Id="{mail.id}"' in await _inbox(a, mailId=str(mail.id))
+        assert f'Id="{mail.id}"' in await _inbox(a)

@@ -264,6 +264,8 @@ class GameSession:
             self.log.exception("falha ao gravar a saída")
 
     async def on_disconnect(self) -> None:
+        if self.login_key is not None and self.ctx.online.get(self.player_id) is self:
+            self.ctx.login.unpin_socket(self.login_key)
         if self.battle is not None:
             self.battle.cancel()
             if self.battle is not None and self.battle.forfeit is not None:

@@ -32,6 +32,9 @@ class LoginSessionStore(Protocol):
     def put(self, session: PendingLogin) -> None: ...
     def get(self, key: str) -> PendingLogin | None: ...
     def attach_character(self, key: str, character_id: int) -> PendingLogin | None: ...
+    def pin(self, key: str) -> bool: ...
+    def unpin(self, key: str) -> None: ...
+    def revoke(self, key: str) -> None: ...
     def drop_account(self, account_id: int) -> None: ...
 
 
@@ -42,6 +45,7 @@ class InMemoryLoginSessionStore:
         self._clock = clock
         self._ttl = timedelta(seconds=ttl_seconds)
         self._items: dict[str, PendingLogin] = {}
+        self._active: set[str] = set()
 
     def put(self, session: PendingLogin) -> None:
         self._purge()
@@ -63,12 +67,30 @@ class InMemoryLoginSessionStore:
         self._items[key] = updated
         return updated
 
+    def pin(self, key: str) -> bool:
+        """Keep an authenticated, connected socket's HTTP key alive."""
+        if self.get(key) is None:
+            return False
+        self._active.add(key)
+        return True
+
+    def unpin(self, key: str) -> None:
+        if key not in self._active:
+            return
+        self._active.discard(key)
+        if (session := self._items.get(key)) is not None:
+            self._items[key] = replace(session, last_seen_at=self._clock.now())
+
+    def revoke(self, key: str) -> None:
+        self._active.discard(key)
+        self._items.pop(key, None)
+
     def drop_account(self, account_id: int) -> None:
         """Banimento: as chaves da conta deixam de valer (20001, visualizeregister...)."""
         for key in [k for k, s in self._items.items() if s.account_id == account_id]:
-            del self._items[key]
+            self.revoke(key)
 
     def _purge(self) -> None:
         limit = self._clock.now() - self._ttl
-        for key in [k for k, s in self._items.items() if s.last_seen_at < limit]:
+        for key in [k for k, s in self._items.items() if k not in self._active and s.last_seen_at < limit]:
             del self._items[key]

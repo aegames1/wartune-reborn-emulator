@@ -191,6 +191,12 @@ async def socket_login(s: GameSession, msg: pb.LoginReqMsg) -> None:
     # o dia vira antes do PlayerMsg (stamina, energia e attackLeftCount já do dia) e grava junto: senão o 8224
     # recarrega o arena do banco com o dia de ontem
     changed.extend(daily.roll(snap, s.ctx.templates, now, s.ctx.world.settings))
+    if not s.ctx.login.pin_socket(msg.key):
+        s.log.warning("login key expired before socket binding", player=character.id)
+        s.connection.close()
+        return
+    if old is not None and old.login_key and old.login_key != msg.key:
+        s.ctx.login.revoke_socket_key(old.login_key)
     s.snapshot, s.login_key = snap, msg.key
     s.connection.client_id = s.player_id
     s.ctx.online.bind(s.player_id, s)  # antes do primeiro await: o segundo 20001 junto já vê a sessão

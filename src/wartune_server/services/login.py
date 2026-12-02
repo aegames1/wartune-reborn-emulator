@@ -141,6 +141,15 @@ class LoginService:
             await uow.commit()
         return character
 
+    def pin_socket(self, key: str) -> bool:
+        return self._sessions.pin(key)
+
+    def unpin_socket(self, key: str) -> None:
+        self._sessions.unpin(key)
+
+    def revoke_socket_key(self, key: str) -> None:
+        self._sessions.revoke(key)
+
     async def set_banned(self, account_id: int, banned: bool) -> list[int]:
         """Marca a conta e, se banida, invalida as sessões HTTP; devolve o personagem a derrubar
         (um por conta neste servidor)."""

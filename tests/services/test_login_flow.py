@@ -166,3 +166,30 @@ async def test_registration_rules(env, keys) -> None:  # type: ignore[no-untyped
     # The current minimum is two characters; a valid short name must register.
     short = await chars.register(RegistrationRequest(ids[1], "Ab", 1, 1, 1))
     assert short.nickname == "Ab"
+
+
+async def test_connected_key_survives_ttl_and_expires_after_disconnect(env, keys) -> None:  # type: ignore[no-untyped-def]
+    clock, accounts, login, _ = env
+    acc = await accounts.register("active", "segredo1")
+    ticket = await accounts.issue_ticket(acc.id, 1)
+    result = await login.http_login(client_payload(keys, "active", ticket.token))
+    assert login.pin_socket(result.session_key)
+    clock.advance(3600)
+    assert login.session_for_character(result.session_key, result.user_id).character_id == result.user_id
+    login.unpin_socket(result.session_key)
+    clock.advance(61)
+    with pytest.raises(AuthenticationError, match="expirada"):
+        login.session(result.session_key)
+
+
+async def test_ban_revokes_pinned_key(env, keys) -> None:  # type: ignore[no-untyped-def]
+    clock, accounts, login, _ = env
+    acc = await accounts.register("banned", "segredo1")
+    ticket = await accounts.issue_ticket(acc.id, 1)
+    result = await login.http_login(client_payload(keys, "banned", ticket.token))
+    assert login.pin_socket(result.session_key)
+    await login.set_banned(acc.id, True)
+    login.unpin_socket(result.session_key)
+    assert not login.pin_socket(result.session_key)
+    with pytest.raises(AuthenticationError, match="expirada"):
+        login.session(result.session_key)
