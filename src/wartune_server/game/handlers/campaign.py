@@ -881,6 +881,7 @@ def _start_battle(
     companions = room.companions if room is not None and room.state == PLAYING and c.run is not None else {}
     moving = _moving_room(s)
     if moving is not None and moving.companion_map is c:
+        # An arrival can precede the next movement packet (e.g. a stationary enemy).
         companions = {pid: hero for pid, hero in companions.items()
                       if pid in moving.companion_moves
                       and moving.companion_moves[pid].near(c.pos, _companion_radius(s))}
@@ -912,6 +913,7 @@ def _start_battle(
             for pid, movement in moving.companion_moves.items():
                 if movement.fighting:
                     movement.fighting = False
+                    movement.updated = time.monotonic()
                     _companion_state(s, pid, movement)
         await (over(battle, won) if over is not None else _battle_over(s, battle, camp, won))
         for m in [*team, *battle.joined]:  # (visto) 232017 #7928: o 4103 com a EXP também para quem não atacou

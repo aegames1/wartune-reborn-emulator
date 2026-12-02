@@ -18,7 +18,13 @@ class Movement:
         last = self.pending[-1] if self.pending else self.pos
         for point in path:
             if point != last:
-                self.pending.append(point)
+                # Client routes may contain compressed straight segments.
+                # Expand them so long segments do not teleport at their end.
+                dx, dy = point[0] - last[0], point[1] - last[1]
+                steps = max(abs(dx), abs(dy))
+                for i in range(1, steps + 1):
+                    self.pending.append((last[0] + round(dx * i / steps),
+                                         last[1] + round(dy * i / steps)))
                 last = point
 
     def advance(self, now: float) -> list[tuple[int, int]]:
