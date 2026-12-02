@@ -1164,7 +1164,12 @@ async def equip_look(s: GameSession, msg: pb.DetailReqMsg) -> None:
         b.hero_info(leader, cid, rules.leader_stats(snap, s.ctx.templates, s.ctx.clock.now())), pb.SimpleHeroMsg()
     )
     hero.tempateId, hero.nickName = leader.template_id, snap.character.nickname or ""
+    hero.totalGeste, hero.totalCharm = snap.character.geste, snap.character.charm
     out.army.CopyFrom(pb.SimpleArmyMsg(playerId=cid, nickName=snap.character.nickname or "", simpleHero=hero))
+    guild = s.ctx.guilds.of(cid)
+    if guild is not None:
+        out.army.consortiaId = guild[0].id or 0
+        out.army.consortiaName = guild[0].name
     out.army.storeGrade, out.army.appellid = snap.character.store_grade, snap.character.appell_id
     send(s, S_DETAIL, out)
 
