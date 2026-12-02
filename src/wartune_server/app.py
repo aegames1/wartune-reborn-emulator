@@ -63,29 +63,33 @@ async def build_services(settings: Settings, clock: Clock | None = None) -> Serv
     clock = clock or SystemClock()
     gameday.set_timezone(settings.game_timezone)
     database = Database(settings.database_url, echo=settings.database_echo)
-    await database.migrate()
-    templates, keys = await asyncio.gather(
-        _templates(database, settings),
-        asyncio.to_thread(LoginKeyPair.load_or_create, settings.rsa_key_file),
-    )
-    await _register_server(database, settings, keys, clock)
+    try:
+        await database.migrate()
+        templates, keys = await asyncio.gather(
+            _templates(database, settings),
+            asyncio.to_thread(LoginKeyPair.load_or_create, settings.rsa_key_file),
+        )
+        await _register_server(database, settings, keys, clock)
 
-    def uow() -> SqlAlchemyUnitOfWork:
-        return SqlAlchemyUnitOfWork(database.sessions)
+        def uow() -> SqlAlchemyUnitOfWork:
+            return SqlAlchemyUnitOfWork(database.sessions)
 
-    sessions = InMemoryLoginSessionStore(clock, settings.socket_session_ttl_seconds)
-    characters = CharacterService(uow, templates, GridCastlePlacement(), clock)
-    return Services(
-        database=database,
-        login=LoginService(uow, keys, sessions, clock, settings.server_id),
-        characters=characters,
-        templates=templates,
-        keys=keys,
-        clock=clock,
-        guilds=await Guilds.load(characters, settings.server_id),
-        world=await world_store.load(database.engine),
-        states=await server_state.ServerStates.load(characters, settings.server_id),
-    )
+        sessions = InMemoryLoginSessionStore(clock, settings.socket_session_ttl_seconds)
+        characters = CharacterService(uow, templates, GridCastlePlacement(), clock)
+        return Services(
+            database=database,
+            login=LoginService(uow, keys, sessions, clock, settings.server_id),
+            characters=characters,
+            templates=templates,
+            keys=keys,
+            clock=clock,
+            guilds=await Guilds.load(characters, settings.server_id),
+            world=await world_store.load(database.engine),
+            states=await server_state.ServerStates.load(characters, settings.server_id),
+        )
+    except BaseException:
+        await database.dispose()
+        raise
 
 
 async def _register_server(database: Database, settings: Settings, keys: LoginKeyPair, clock: Clock) -> None:
