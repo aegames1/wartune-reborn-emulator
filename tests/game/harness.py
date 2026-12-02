@@ -14,7 +14,7 @@ from urllib.parse import quote_from_bytes
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from tests.conftest import Portal, prepare_game_database
+from tests.conftest import Portal, prepare_game_database, prepared_game_templates
 from tests.test_end_to_end import EVENTS, FakeFlashClient
 from wartune_server.app import GameServerApp, build_services
 from wartune_server.config import Settings
@@ -78,7 +78,9 @@ async def logged_in(
         _env_file=None,  # type: ignore[call-arg]
     )
     await prepare_game_database(tmp_path / "game.db", settings.templates_file)
-    services = await build_services(settings, clock)
+    services = await build_services(
+        settings, clock, template_catalog=await prepared_game_templates(tmp_path / "game.db")
+    )
     portal = Portal(lambda: SqlAlchemyUnitOfWork(services.database.sessions))
     server = GameServerApp(settings, services)
     tcp = await start_tcp(server.acceptor, "127.0.0.1", 0)
