@@ -29,6 +29,8 @@ class ConnectionAcceptor:
         self._registry, self._factory, self._idle = registry, factory, idle_timeout
         self._ids = itertools.count(1)
         self._active: set[Connection] = set()
+        self._drained = asyncio.Event()
+        self._drained.set()
 
     @property
     def active(self) -> int:
@@ -37,14 +39,21 @@ class ConnectionAcceptor:
     async def serve(self, transport: Transport) -> None:
         conn = Connection(transport, self._registry, conn_id=next(self._ids), idle_timeout=self._idle)
         self._active.add(conn)
+        self._drained.clear()
         try:
             await conn.run(self._factory(conn))
         finally:
             self._active.discard(conn)
+            if not self._active:
+                self._drained.set()
 
     def close_all(self) -> None:
         for conn in list(self._active):
             conn.close()
+
+    async def wait_closed(self) -> None:
+        """Wait until all disconnect handlers (including database saves) finish."""
+        await self._drained.wait()
 
     # -- adaptadores de transporte ----------------------------------------------------
     async def on_tcp(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
