@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import secrets
 import shutil
 import sqlite3
@@ -17,6 +18,7 @@ from wartune_server.persistence import database as database_module
 from wartune_server.persistence.database import Database
 from wartune_server.persistence.repositories import SqlAlchemyUnitOfWork
 from wartune_server.templates import store as template_store
+from wartune_server.templates.repository import GameTemplates
 
 
 @pytest.fixture(autouse=True)
@@ -41,12 +43,14 @@ def fixed_target(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 _snapshot_dir: Path | None = None
+_game_templates: GameTemplates | None = None
+_prepared_paths: set[Path] = set()
 
 
 @pytest.fixture(scope="session", autouse=True)
 def test_database_environment(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     """Separate schema-only test databases from actual template-backed game databases."""
-    global _snapshot_dir
+    global _snapshot_dir, _game_templates
     _snapshot_dir = tmp_path_factory.mktemp("database-template")
     original = database_module._alembic
 
@@ -61,6 +65,8 @@ def test_database_environment(tmp_path_factory: pytest.TempPathFactory) -> Itera
             yield
     finally:
         _snapshot_dir = None
+        _game_templates = None
+        _prepared_paths.clear()
 
 
 async def _snapshot(templates_file: Path | None = None) -> Path:
@@ -92,9 +98,33 @@ async def _snapshot(templates_file: Path | None = None) -> Path:
 
 async def prepare_game_database(path: Path, templates_file: Path) -> None:
     """Seed only fresh game databases; restarting a server keeps its existing state."""
+    global _game_templates
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(await _snapshot(templates_file), path)
+        snapshot = await _snapshot(templates_file)
+        shutil.copyfile(snapshot, path)
+        if _game_templates is None:
+            db = Database(f"sqlite+aiosqlite:///{snapshot}")
+            try:
+                _game_templates = (await template_store.load(db.engine)).with_historical_titles()
+            finally:
+                await db.dispose()
+        _prepared_paths.add(path.resolve())
+
+
+@pytest.fixture(autouse=True)
+def release_test_resources() -> Iterator[None]:
+    yield
+    # Drop database path bookkeeping and collect server/connection reference cycles.
+    _prepared_paths.clear()
+    gc.collect()
+
+
+async def prepared_game_templates(path: Path) -> GameTemplates | None:
+    if path.resolve() not in _prepared_paths or _game_templates is None:
+        return None
+    # Share immutable row dictionaries, not the mutable category lists or indexes.
+    return _game_templates.fork()
 
 
 @pytest.fixture
