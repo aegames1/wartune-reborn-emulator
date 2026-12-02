@@ -115,6 +115,13 @@ class GameTemplates:
         categories["SkillTempInfos"] = [MappingProxyType(row) for row in skills]
         return GameTemplates(categories, self._nested)
 
+    def fork(self) -> GameTemplates:
+        """Independent lists and indexes over the same read-only template rows."""
+        return GameTemplates(
+            {name: list(rows) for name, rows in self._categories.items()},
+            {name: list(rows) for name, rows in self._nested.items()},
+        )
+
     @property
     def categories(self) -> list[str]:
         return sorted(self._categories)
