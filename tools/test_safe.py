@@ -38,15 +38,28 @@ def main() -> int:
     child = subprocess.Popen([sys.executable, "-m", "pytest", *args], env=env)
     process = psutil.Process(child.pid)
     peak = 0
+    tracked = {process.pid: process}
     try:
         while child.poll() is None:
-            try:
-                info = process.memory_info()
-                # Windows private committed bytes, rather than just working set.
-                used = max(info.rss, getattr(info, "private", 0))
-                peak = max(peak, used)
-            except psutil.NoSuchProcess:
-                break
+            used = 0
+            # Windows venv python.exe can be a redirector with a separate real
+            # interpreter child. Include every descendant, not just the launcher.
+            for parent in list(tracked.values()):
+                try:
+                    for descendant in parent.children(recursive=True):
+                        tracked[descendant.pid] = descendant
+                except psutil.NoSuchProcess:
+                    pass
+            for pid, member in list(tracked.items()):
+                try:
+                    if not member.is_running():
+                        tracked.pop(pid, None)
+                        continue
+                    info = member.memory_info()
+                    used += max(info.rss, getattr(info, "private", 0))
+                except psutil.NoSuchProcess:
+                    tracked.pop(pid, None)
+            peak = max(peak, used)
             available = psutil.virtual_memory().available
             if used > MAX_PROCESS_MEMORY or available < MIN_AVAILABLE:
                 print(
@@ -61,9 +74,23 @@ def main() -> int:
         return 130
     finally:
         if child.poll() is None:
+            # Stop the redirector first, then every known descendant.
+            try:
+                for descendant in process.children(recursive=True):
+                    tracked[descendant.pid] = descendant
+            except psutil.NoSuchProcess:
+                pass
             child.kill()
+        for member in tracked.values():
+            try:
+                if member.is_running():
+                    member.kill()
+            except psutil.NoSuchProcess:
+                pass
         child.wait()
-        print(f"Peak observed pytest memory: {peak / GIB:.2f} GiB", flush=True)
+        print(f"Peak observed pytest tree memory: {peak / GIB:.3f} GiB ({peak / 1024**2:.1f} MiB)", flush=True)
+        if peak < 10 * 1024**2:
+            print("WARNING: no credible interpreter memory sample; watchdog coverage unverified.", file=sys.stderr)
 
 
 if __name__ == "__main__":
