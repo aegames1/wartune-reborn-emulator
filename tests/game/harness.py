@@ -43,20 +43,40 @@ class Game:
         me = next(h for h in prepare.heros if h.userId == self.user_id)
         self.client.send(10007, pb.LoadOverMsg(armyId=self.user_id, battleId=prepare.battleId))
         got: list[Packet] = []
-        while not any(p.code == 4103 for p in got):
+        deadline = asyncio.get_running_loop().time() + 120
+        while asyncio.get_running_loop().time() < deadline:
             self.client.send(10008, pb.UseSkillMsg(battleId=prepare.battleId, heroId=me.livingId, skillId=skill))
-            got += await self.idle(0.05)
-        return got
+            batch = await self.idle(0.05)
+            got.extend(batch)
+            if any(p.code == 4103 for p in batch):
+                return got
+            if len(got) > 20000:
+                break
+        session = self.server.online.get(self.user_id)
+        battle = session.battle if session is not None else None
+        units = [(u.living_id, u.side, u.hp, u.turn) for u in battle.units] if battle is not None else []
+        raise AssertionError(
+            f"Battle {prepare.battleId} did not finish: {len(got)} packets; "
+            f"frame={battle.frame if battle is not None else None}; units(id, side, hp, turn)={units}; "
+            f"last opcodes={[p.code for p in got[-20:]]}"
+        )
 
     async def idle(self, seconds: float = 0.15) -> list[Packet]:
         """Tudo que chegar até o servidor ficar ``seconds`` sem mandar nada."""
         got: list[Packet] = []
         c = self.client
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(15, seconds * 4)
         while True:
             while (p := c.decoder.next_packet()) is not None:
                 got.append(p)
+                if len(got) > 10000:
+                    raise AssertionError(f"Packet stream did not become idle: {len(got)} packets")
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                raise AssertionError(f"Packet stream did not become idle: {len(got)} packets")
             try:
-                data = await asyncio.wait_for(c.reader.read(65536), seconds)
+                data = await asyncio.wait_for(c.reader.read(65536), min(seconds, remaining))
             except TimeoutError:
                 return got
             assert data, "conexão fechada"
