@@ -30,6 +30,7 @@ from .. import campaign as cm
 from .. import elemental_forest
 from .. import maze as mz
 from ..agent_movement import Movement
+from ..encounters import Encounter
 from .. import agent_navigation as nav
 from ..battle import STATS, TEAM_POS, Battle, PlayerHero
 from ..campaign_routes import portal_target
@@ -272,11 +273,10 @@ def _companion_members(s: GameSession, enter: pb.RoomEnterMsg) -> None:
         return
     c = _map(s)
     if room.companion_map is not c:
-        if room.companion_battle is not None:
-            room.companion_battle.cancel()
-        room.companion_battle = None
-        room.companion_encounter = 0
-        room.companion_retry_at = time.monotonic() + 3
+        room.encounters.cancel()
+        room.companion_retry_at.clear()
+        room.companion_ready_at = time.monotonic() + 3
+        room.companion_finalizing = False
         room.companion_map = c
         room.companion_objectives.clear()
         room.companion_visited.clear()
@@ -323,17 +323,27 @@ def _companion_plan(s: GameSession, room: Room, c: CampaignMap, pid: int, moveme
     if movement.fighting:
         return
     old = room.companion_objectives.get(pid)
-    if c.fighting or room.companion_battle is not None:
-        camp = c.fighting or room.companion_encounter
-        target = room.companion_target if room.companion_battle is not None else c.pos
-        if old == ("fight", camp, target):
-            return
-        path = nav.route(nav.paths(room.companion_tiles, movement.pos), target, 3)
-        if path is not None:
-            movement.pending.clear()
-            movement.follow(path)
-            room.companion_objectives[pid] = ("fight", camp, target)
-        return
+    # Nearby battles take priority; distant agents can keep a separate enemy
+    # objective rather than all abandoning their work for the first fight.
+    active = [e for e in room.encounters.active.values() if not e.resolving and e.battle.running]
+    if active:
+        prev = nav.paths(room.companion_tiles, movement.pos)
+        choices = []
+        for e in active:
+            path = nav.route(prev, e.target, 3)
+            if path is not None:
+                choices.append((len(path), e.camp, e.target, path))
+        if choices:
+            distance, camp, target, path = min(choices)
+            # Human fights (including bosses) call the whole party; an autonomous
+            # fight attracts nearby help, not agents across the entire dungeon.
+            human = any(not e.autonomous or s.player_id in e.participants for e in active)
+            if human or old is None or old[0] not in ("enemy", "chest") or distance <= 12:
+                if old != ("fight", camp, target):
+                    movement.pending.clear()
+                    movement.follow(path)
+                    room.companion_objectives[pid] = ("fight", camp, target)
+                return
     if old and old[0] == "fight":
         movement.pending.clear()
         room.companion_objectives.pop(pid, None)
@@ -366,10 +376,11 @@ def _companion_plan(s: GameSession, room: Room, c: CampaignMap, pid: int, moveme
         room.companion_objectives[pid] = ("chest", camp, target)
         movement.follow(path)
         return
-    if time.monotonic() >= room.companion_retry_at and s.ctx.world.settings.get("dungeon_companion_attack", True):
+    if (not room.companion_finalizing and time.monotonic() >= room.companion_ready_at
+            and s.ctx.world.settings.get("dungeon_companion_attack", True)):
         enemies = []
         for camp, node in c.nodes.items():
-            if camp in reserved or not _companion_attackable(c, camp):
+            if camp in reserved or not _companion_attackable(c, camp) or time.monotonic() < room.companion_retry_at.get(camp, 0):
                 continue
             target = int(node["curX"]), int(node["curY"])
             path = nav.route(prev, target, 2)
@@ -405,25 +416,27 @@ def _companion_attackable(c: CampaignMap, camp: int) -> bool:
 
 
 def _start_companion_battle(s: GameSession, room: Room, c: CampaignMap, pid: int, camp: int) -> None:
-    if s.battle is not None or c.fighting or room.companion_battle is not None or not _companion_attackable(c, camp):
+    if (room.companion_finalizing or room.encounters.of(pid) is not None or camp in room.encounters.active
+            or not _companion_attackable(c, camp)):
         return
     encounter = c.battle(camp)
     assert encounter is not None
     target = room.companion_moves[pid].pos
     nearby = {p: room.companions[p] for p, m in room.companion_moves.items()
-              if m.near(target, _companion_radius(s))}
+              if not m.fighting and room.encounters.of(p) is None and m.near(target, _companion_radius(s))}
     # Reserve the real player's formation slot for a later controlled reinforcement.
     spec = _with_team(s, dict(encounter), [], companions=nearby)
     spec = spec | {"soldiers": [u for u in spec["soldiers"] if u["side"] != 1]}
-    room.companion_encounter, room.companion_target = camp, target
-    room.companion_initiator = pid
+    encounter_state: Encounter
 
     async def finished(battle: Battle, won: bool) -> None:
-        if s.campaign is not c or room.companion_battle is not battle:
+        if s.campaign is not c or room.encounters.active.get(camp) is not encounter_state:
             return
-        room.companion_retry_at = time.monotonic() + (2 if won else 15)
-        for other, movement in room.companion_moves.items():
-            if movement.fighting:
+        encounter_state.resolving = True
+        room.companion_retry_at[camp] = time.monotonic() + (2 if won else 15)
+        for other in encounter_state.participants:
+            movement = room.companion_moves.get(other)
+            if movement is not None and movement.fighting:
                 movement.fighting = False
                 movement.pending.clear()
                 movement.updated = time.monotonic()
@@ -436,13 +449,12 @@ def _start_companion_battle(s: GameSession, room: Room, c: CampaignMap, pid: int
             else:
                 _node_update(s, camp, NORMAL)
         finally:
-            if room.companion_battle is battle:
-                room.companion_battle = None
-                room.companion_encounter = 0
+            room.encounters.release(encounter_state)
 
     battle = Battle(spec, None, s.ctx.templates, s.ctx.clock, lambda *_: None,
                     finished, settings=s.ctx.world.settings)
-    room.companion_battle = battle
+    encounter_state = Encounter(camp, target, pid, battle, set(nearby), autonomous=True)
+    room.encounters.add(encounter_state)
     node = c.node(camp)
     assert node is not None
     node["state"] = FIGHTING
@@ -497,12 +509,14 @@ async def _companion_map_victory(s: GameSession, c: CampaignMap, battle: Battle,
 
 
 def _join_companion_battle(s: GameSession, room: Room, c: CampaignMap, camp: int) -> bool:
-    battle = room.companion_battle
-    if battle is None or room.companion_encounter != camp or s.battle is not None or c.fighting:
+    encounter = room.encounters.active.get(camp)
+    if encounter is None or not encounter.autonomous or encounter.resolving or s.battle is not None or c.fighting:
         return False
+    battle = encounter.battle
     hero = player_hero(s, battle.spec, boosted(s))
     if not battle.attach_player(hero, s):
         return False
+    encounter.participants.add(s.player_id)
     s.battle = battle
     c.fighting = camp
     _send(s, S_MAP_SYNC, map_sync(s, ARMY_FIGHTING))
@@ -536,22 +550,25 @@ async def _companion_walk(s: GameSession, room: Room, c: CampaignMap) -> None:
                     if s.campaign is not c:
                         return
             if (objective and objective[0] == "enemy" and not movement.fighting
-                    and movement.near(objective[2], 2) and time.monotonic() >= room.companion_retry_at
+                    and movement.near(objective[2], 2) and time.monotonic() >= room.companion_retry_at.get(objective[1], 0)
                     and _companion_attackable(c, objective[1])
                     and movement.near((int(c.nodes[objective[1]]["curX"]), int(c.nodes[objective[1]]["curY"])), 2)):
                 room.companion_objectives.pop(pid, None)
                 _start_companion_battle(s, room, c, pid, objective[1])
-            battle = room.companion_battle or s.battle
-            target = room.companion_target if room.companion_battle is not None else c.pos
-            if (not movement.fighting and battle is not None
-                    and movement.near(target, _companion_radius(s))):
-                if battle.join(room.companions[pid], position=room.positions.get(pid, 0)):
-                    movement.fighting = True
-                    _companion_state(s, pid, movement)
+            if not movement.fighting and room.encounters.of(pid) is None:
+                nearby = [e for e in room.encounters.active.values()
+                          if not e.resolving and movement.near(e.target, _companion_radius(s))]
+                for e in sorted(nearby, key=lambda e: ((movement.pos[0]-e.target[0])**2
+                                                        + (movement.pos[1]-e.target[1])**2, e.camp)):
+                    if e.battle.join(room.companions[pid], position=room.positions.get(pid, 0)):
+                        e.participants.add(pid)
+                        movement.fighting = True
+                        movement.pending.clear()
+                        _companion_state(s, pid, movement)
+                        break
         await asyncio.sleep(0.2)
-    if room.companion_map is c and room.companion_battle is not None:
-        room.companion_battle.cancel()
-        room.companion_battle = None
+    if room.companion_map is c:
+        room.encounters.cancel()
 
 
 def _companion_path(s: GameSession, path: list[tuple[int, int]]) -> None:
@@ -707,12 +724,12 @@ async def arrive(s: GameSession, msg: pb.CampaignReqMsg) -> None:
         await war_arrive(s, msg.paraInt1, node)
         return
     moving = _moving_room(s)
-    if c is not None and moving is not None and moving.companion_battle is not None:
-        if node is not None and msg.paraInt1 == moving.companion_encounter:
+    if c is not None and moving is not None and moving.encounters.active:
+        if node is not None and msg.paraInt1 in moving.encounters.active:
             _join_companion_battle(s, moving, c, msg.paraInt1)
             return
-        # Do not start a second encounter or transition maps while the party is busy.
-        if node is not None and (node["masterType"] in (MONSTER, BOSS) or c.part("portals", msg.paraInt1)):
+        if node is not None and (c.part("portals", msg.paraInt1) or
+                (node["masterType"] in (MONSTER, BOSS) and _map_finished(c, msg.paraInt1))):
             return
     # no campo a entrada das bases é state 9 e responde mesmo assim (visto 20261101 #6130)
     if (
@@ -1108,6 +1125,11 @@ def _start_battle(
     """140, 131, 128 (em combate) e o 157. ``over``: o fim da luta no lugar do ``_battle_over`` (terra secreta);
     ``spec``: a luta, quando o nó não tem uma no conteúdo (Master Treasure Thief)."""
     c = _map(s)
+    moving = _moving_room(s)
+    if moving is not None and moving.companion_map is c:
+        if camp in moving.encounters.active or (_map_finished(c, camp) and moving.encounters.active):
+            return
+        moving.companion_finalizing = _map_finished(c, camp)
     if spec is None:
         if alternatives := c.part("random_bosses", camp):
             choices = c.run.branch_targets if c.run is not None else {}
@@ -1129,7 +1151,8 @@ def _start_battle(
     if moving is not None and moving.companion_map is c:
         # An arrival can precede the next movement packet (e.g. a stationary enemy).
         companions = {pid: hero for pid, hero in companions.items()
-                      if pid in moving.companion_moves
+                      if pid in moving.companion_moves and moving.encounters.of(pid) is None
+                      and not moving.companion_moves[pid].fighting
                       and moving.companion_moves[pid].near(c.pos, _companion_radius(s))}
     if room is not None and room.type == PVE and room.state == PLAYING and c.run is not None:
         spec = _with_team(s, spec, team, companions=companions)
@@ -1155,16 +1178,26 @@ def _start_battle(
             m.send(code, msg)
 
     async def finished(battle: Battle, won: bool) -> None:
-        if moving is not None and moving.companion_map is c:
-            for pid, movement in moving.companion_moves.items():
-                if movement.fighting:
-                    movement.fighting = False
-                    movement.updated = time.monotonic()
-                    _companion_state(s, pid, movement)
-        await (over(battle, won) if over is not None else _battle_over(s, battle, camp, won))
-        for m in [*team, *battle.joined]:  # (visto) 232017 #7928: o 4103 com a EXP também para quem não atacou
-            if m.snapshot is not None and m.campaign is not None:
-                await _battle_over(m, battle, camp, won, mate=True)
+        encounter = moving.encounters.active.get(camp) if moving is not None else None
+        if encounter is not None:
+            encounter.resolving = True
+        try:
+            if moving is not None and moving.companion_map is c and encounter is not None:
+                for pid in encounter.participants:
+                    movement = moving.companion_moves.get(pid)
+                    if movement is not None and movement.fighting:
+                        movement.fighting = False
+                        movement.pending.clear()
+                        movement.updated = time.monotonic()
+                        _companion_state(s, pid, movement)
+            await (over(battle, won) if over is not None else _battle_over(s, battle, camp, won))
+            for m in [*team, *battle.joined]:
+                if m.snapshot is not None and m.campaign is not None:
+                    await _battle_over(m, battle, camp, won, mate=True)
+        finally:
+            if moving is not None and encounter is not None:
+                moving.encounters.release(encounter)
+                moving.companion_finalizing = bool(won and c.ending is not None)
 
     catacombs = mz.kind_of(c.map_id) == mz.CATACOMBS
     if catacombs:
@@ -1186,6 +1219,7 @@ def _start_battle(
         settings=s.ctx.world.settings,
     )
     if moving is not None and moving.companion_map is c:
+        moving.encounters.add(Encounter(camp, c.pos, s.player_id, s.battle, {s.player_id, *companions}))
         for pid in companions:
             movement = moving.companion_moves[pid]
             movement.fighting = True
