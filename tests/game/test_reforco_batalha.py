@@ -140,3 +140,19 @@ async def test_8255_da_campanha_em_grupo(tmp_path: Path, monkeypatch: pytest.Mon
         assert report.battleResult == 1 and report.gpBonus > 0  # o prêmio junto
         await b.idle()
         assert not sb.campaign.fighting
+
+
+async def test_companion_reinforcement_waits_for_late_snapshot_load() -> None:
+    b, sent = _battle()
+    b.start()
+    try:
+        viewer = _Viewer()
+        b._late_player = viewer
+        assert not b.join(_hero(7))
+        assert not any(u.living_id == 6 for u in b.units)
+        b.load_over()
+        assert b.join(_hero(7))
+        assert sent[-1][0] == bt.S_REINFORCE
+    finally:
+        b.cancel()
+        await asyncio.sleep(0)

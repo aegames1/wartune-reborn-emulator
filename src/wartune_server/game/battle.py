@@ -343,6 +343,7 @@ class Battle:
         self._paused_total = 0.0
         self.loaded = False
         self._late_player: Any = None
+        self._late_wave_soldiers: list[dict[str, Any]] = []
         self.auto = spec["attackModel"] == AUTO
         self._order: tuple[int, int] | None = None  # (skillId, quadro em que chegou)
         self._order_frame: int | None = None  # quadro da ordem usada no golpe atual do herói
@@ -596,6 +597,7 @@ class Battle:
             msg = _parse({"side": wave[0]["side"], "hero": wave}, pb.ReinforceMsg())
         else:
             self._wave = [self._soldier(s) for s in wave]
+            self._late_wave_soldiers.extend(wave)
             msg = _parse({"side": wave[0]["side"], "soldiers": wave}, pb.ReinforceMsg())
         self.units += self._wave
         if self.layer:  # (cliente) ReinforceHandler: trialLayer = reinforceWave
@@ -610,7 +612,9 @@ class Battle:
         (cliente ``ReinforceHandler``: ``hero`` vira papel novo); ``viewer`` (quem tem ``send``) recebe o 157 com o
         estado atual e daí o resto da luta. TODO(inventado): nenhuma captura tem o 8255; a ordem (72 para os de
         dentro, 157 para quem chega) e as posições são deduções."""
-        if not self.running or self._skip or not (self._side_alive(True) and self._side_alive(False)):
+        if self._late_player is not None or not self.running or self._skip or not (
+            self._side_alive(True) and self._side_alive(False)
+        ):
             return False
         spec = self.spec
         taken = {u["pos"] for k in ("soldiers", "heroes") for u in spec.get(k, []) if u.get("side") == PLAYER_SIDE}
@@ -621,7 +625,8 @@ class Battle:
         if not free:
             return False
         used = [u.living_id for u in self.units] + [self.pet_id] + [s["livingId"] for w in self._waves for s in w]
-        if any(h.get("userId") == hero.get("userId") for h in spec.get("heroes", []) if h.get("side") == PLAYER_SIDE):
+        if hero.get("userId") and any(h.get("userId") == hero["userId"] for h in spec.get("heroes", [])
+                                    if h.get("side") == PLAYER_SIDE):
             return False
         hero = hero | {"side": PLAYER_SIDE, "pos": position if position in free else free[0], "livingId": max(used) + 1}
         spec["heroes"] = [*spec.get("heroes", []), hero]
@@ -665,7 +670,7 @@ class Battle:
         self.auto = self.spec["attackModel"] == AUTO
         self._late_player = viewer
         self._paused_at = time.monotonic()
-        viewer.send(S_PREPARE, self.prepare_msg())
+        viewer.send(S_PREPARE, self.prepare_msg(late=True))
         self.joined.append(viewer)
         return True
 
@@ -704,15 +709,15 @@ class Battle:
             if unit.is_player and self._player_msg is not None:
                 self._player_msg.maxHp, self._player_msg.hp = unit.max_hp, unit.hp
 
-    def prepare_msg(self) -> pb.BattlePrepareMsg:
+    def prepare_msg(self, *, late: bool = False) -> pb.BattlePrepareMsg:
         spec = self.spec
         msg = pb.BattlePrepareMsg(
             battleId=self.id,
             battleType=spec["battleType"],
             mapTempId=spec["mapTempId"],
-            needAnimation=True,
+            needAnimation=not late,
             side=PLAYER_SIDE,
-            hasAssault=False,
+            hasAssault=late,
             useWay=0,
             attackModel=spec["attackModel"],
             reinforceCount=0,
@@ -746,6 +751,27 @@ class Battle:
             hero.hp = hp.get(hero.livingId, hero.hp)
         for pet in msg.pets:
             pet.hp = hp.get(pet.livingId, pet.hp)
+        if late:
+            # Soldier reinforcements are not appended to spec["soldiers"] by
+            # _reinforce; the current wave must be included in a late snapshot.
+            units = {u.living_id: u for u in self.units}
+            for soldier in self._late_wave_soldiers:
+                if soldier["livingId"] not in {x.livingId for x in msg.soldiers}:
+                    wire = _parse(soldier, msg.soldiers.add())
+                    wire.hp = max(0, units[wire.livingId].hp)
+            for hero in [*msg.heros, *msg.pets]:
+                unit = units.get(hero.livingId)
+                if unit is None:
+                    continue
+                hero.sp = unit.sp
+                hero.curturn = unit.turn
+                hero.maxHp = unit.max_hp
+                del hero.buffers[:]
+                for buff in self.buffs:
+                    if buff.active and buff.target == unit.living_id:
+                        wire = hero.buffers.add()
+                        wire.CopyFrom(buff.msg(battle_turns=False))
+                        wire.seeType = 1
         return msg
 
     # -- comandos do cliente ----------------------------------------------------------------
@@ -764,6 +790,7 @@ class Battle:
             viewer, self._late_player = self._late_player, None
             if self._t0 is not None:
                 viewer.send(S_START, pb.BattleStartMsg(frame=self.frame, mainType=self.spec['battleType'], countDown=COUNTDOWN_MS))
+                self._preload_waves()
             self.resume()
 
     def pause(self) -> None:
@@ -914,7 +941,7 @@ class Battle:
             )
 
     async def _until(self, frame: int) -> None:
-        while self.frame < frame and not self._skip:
+        while (self.frame < frame or self._late_player is not None) and not self._skip:
             await self._tick()
 
     async def _run(self) -> None:
@@ -976,6 +1003,9 @@ class Battle:
                 if self._order_frame is not None:
                     due = max(due, self._order_frame + ORDER_DELAY)
                 await self._until(due)
+                self._sync()
+                if not unit.alive or not self._side_alive(True) or not self._side_alive(False):
+                    continue
                 if unit.is_player and self._qte is not None and self._order is None:
                     skill = await self._resolve_qte(skill)
                     self._sync()
