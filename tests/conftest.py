@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 import gc
+import json
+import os
 import secrets
 import shutil
 import sqlite3
+from collections import Counter
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from time import perf_counter
 from typing import Any
 
 import pytest
@@ -151,6 +155,49 @@ async def database(tmp_path: Path, migrated_database: Path) -> AsyncIterator[Dat
 @pytest.fixture
 def uow_factory(database: Database) -> Callable[[], SqlAlchemyUnitOfWork]:
     return lambda: SqlAlchemyUnitOfWork(database.sessions)
+
+
+# Opt-in memory diagnostics. Write directly to disk, not pytest's capture buffers.
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
+    path = os.environ.get("WARTUNE_TEST_MEMORY_LOG")
+    if not path:
+        return (yield)
+    import psutil
+
+    process = psutil.Process()
+    started = perf_counter()
+
+    def record(phase: str, *, census: bool = False) -> None:
+        info = process.memory_info()
+        entry = {
+            "test": item.nodeid,
+            "phase": phase,
+            "elapsed_s": round(perf_counter() - started, 3),
+            "private_mib": round(getattr(info, "private", info.rss) / 1024**2, 2),
+            "rss_mib": round(info.rss / 1024**2, 2),
+            "threads": process.num_threads(),
+        }
+        if census:
+            # Count only types, never retain objects or their referents.
+            objects = gc.get_objects()
+            counts = Counter(
+                f"{type(obj).__module__}.{type(obj).__name__}"
+                for obj in objects
+                if type(obj).__module__.startswith(("wartune_server", "sqlalchemy", "aiosqlite", "alembic", "_pytest"))
+            )
+            del objects
+            entry["objects"] = dict(counts.most_common(35))
+            entry["gc_generation_counts"] = gc.get_count()
+        with open(path, "a", encoding="utf-8") as log:
+            log.write(json.dumps(entry) + "\\n")
+
+    record("start")
+    try:
+        return (yield)
+    finally:
+        gc.collect()
+        record("end", census=True)
 
 
 class Portal:
