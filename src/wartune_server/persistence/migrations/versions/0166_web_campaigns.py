@@ -531,7 +531,13 @@ def upgrade():
     current,reports=plan(campaigns,read_bundle(),templates)
     changed=[cid for cid,data in current.items() if data!=campaigns[cid]]
     if not changed:
-        raise RuntimeError('0166: no compatible changes; refusing to mark migration applied')
+        config = op.get_context().config
+        # Schema-only test databases intentionally contain no imported client data.
+        # Never relax the compatibility guard for a populated or production database.
+        allow_empty = config is not None and config.attributes.get('allow_empty_test_templates', False)
+        if not allow_empty or conn.execute(sa.text('SELECT COUNT(*) FROM template_nodes')).scalar_one():
+            raise RuntimeError('0166: no compatible changes; refusing to mark migration applied')
+        LOG.warning('0166: schema-only test database; reconstruction not applicable')
     backup=op.create_table(BACKUP,sa.Column('campaign_id',sa.Integer(),primary_key=True),sa.Column('original',sa.Text(),nullable=False),sa.Column('after_sha256',sa.String(64),nullable=False))
     report=op.create_table(REPORT,sa.Column('campaign_id',sa.Integer(),primary_key=True),sa.Column('map_id',sa.Integer(),primary_key=True),sa.Column('mode',sa.String(16),nullable=False),sa.Column('reason',sa.Text(),nullable=False),sa.Column('encounters',sa.Integer(),nullable=False))
     for cid in changed:
