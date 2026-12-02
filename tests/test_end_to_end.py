@@ -54,7 +54,7 @@ class FakeFlashClient:
 
 
 async def test_new_account_reaches_login_state(tmp_path: Path) -> None:
-    from tests.conftest import Portal, prepare_game_database
+    from tests.conftest import Portal, prepare_game_database, prepared_game_templates
 
     settings = Settings(
         database_url=f"sqlite+aiosqlite:///{tmp_path / 'e2e.db'}",
@@ -65,7 +65,9 @@ async def test_new_account_reaches_login_state(tmp_path: Path) -> None:
         _env_file=None,  # type: ignore[call-arg]
     )
     await prepare_game_database(tmp_path / "e2e.db", settings.templates_file)
-    services = await build_services(settings)
+    services = await build_services(
+        settings, template_catalog=await prepared_game_templates(tmp_path / "e2e.db")
+    )
     portal = Portal(lambda: SqlAlchemyUnitOfWork(services.database.sessions))
     server = GameServerApp(settings, services)
     tcp = await start_tcp(server.acceptor, "127.0.0.1", 0)
