@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
-from test_web_campaigns_0166 import PATH, base, templates
+from .test_web_campaigns_0166 import PATH, base, templates
 
 spec = importlib.util.spec_from_file_location('web_elemental_0175', PATH.with_name('0175_web_elemental.py'))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
