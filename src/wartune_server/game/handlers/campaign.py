@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
 import uuid
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
@@ -28,6 +29,7 @@ from .. import bag, buffs, drops, events, outer_city, rewards, rules, space, tor
 from .. import campaign as cm
 from .. import elemental_forest
 from .. import maze as mz
+from ..agent_movement import Movement
 from ..battle import STATS, TEAM_POS, Battle, PlayerHero
 from ..campaign_routes import portal_target
 from ..builders import login as b
@@ -252,6 +254,79 @@ def _room_enter(s: GameSession) -> pb.RoomEnterMsg:
     return pb.RoomEnterMsg(result=1, player=[member])
 
 
+
+def _moving_room(s: GameSession) -> Room | None:
+    room = s.ctx.rooms.of(s.player_id)
+    if (room is None or room.type != PVE or room.state != PLAYING
+            or room.master != s.player_id or not room.companion_snapshots
+            or s.campaign is None or s.campaign.run is None
+            or s.ctx.world.settings.get("dungeon_companion_movement", True) is False):
+        return None
+    return room
+
+
+def _companion_members(s: GameSession, enter: pb.RoomEnterMsg) -> None:
+    room = _moving_room(s)
+    if room is None:
+        return
+    c = _map(s)
+    if room.companion_map is not c:
+        room.companion_map = c
+        room.companion_moves = {
+            pid: Movement(c.pos, speed=8.0 + i * 0.7)
+            for i, pid in enumerate(room.companion_snapshots)
+        }
+    for pid, movement in room.companion_moves.items():
+        snap = room.companion_snapshots[pid]
+        member = space.room_player(snap, s.ctx.templates, movement.pos, c.map_id,
+                                   s.ctx.clock.now(), cloth=rules.cloth_avatar(snap, s.ctx.templates))
+        member.roomId, member.count = room.id, len(room.members)
+        member.currentRoomIndex = room.seats.index(pid)
+        member.playerState = 1
+        member.armyState = ARMY_FIGHTING if movement.fighting else ARMY_IDLE
+        enter.player.append(member)
+
+
+def _companion_state(s: GameSession, pid: int, movement: Movement) -> None:
+    msg = pb.ArmyArmyMsg(armyId=pid, playerId=pid, mapId=_map(s).map_id,
+                         curPosX=movement.pos[0], curPosY=movement.pos[1],
+                         state=ARMY_FIGHTING if movement.fighting else ARMY_IDLE)
+    for who in [s, *mates(s)]:
+        who.send(S_ARMY_POS, msg)
+
+
+def _companion_radius(s: GameSession) -> float:
+    return max(0.0, float(s.ctx.world.settings.get("dungeon_companion_join_radius", 5)))
+
+
+async def _companion_walk(s: GameSession, room: Room, c: CampaignMap) -> None:
+    # Only the leader drives this loop. Identity guards invalidate old map tasks.
+    while _moving_room(s) is room and s.campaign is c and room.companion_map is c and not c.finished:
+        now = time.monotonic()
+        for pid, movement in list(room.companion_moves.items()):
+            walked = movement.advance(now)
+            if walked:
+                msg = pb.PosMoveMsg(mapId=c.map_id, armyId=pid,
+                                    routes=[pb.RouteMsg(x=x*TILE, y=y*TILE) for x, y in walked])
+                for who in [s, *mates(s)]:
+                    who.send(S_MOVE, msg)
+            if (not movement.fighting and c.fighting and s.battle is not None
+                    and movement.near(c.pos, _companion_radius(s))):
+                if s.battle.join(room.companions[pid], position=room.positions.get(pid, 0)):
+                    movement.fighting = True
+                    _companion_state(s, pid, movement)
+        await asyncio.sleep(0.2)
+
+
+def _companion_path(s: GameSession, path: list[tuple[int, int]]) -> None:
+    room = _moving_room(s)
+    if room is None or room.companion_map is not s.campaign:
+        return
+    for movement in room.companion_moves.values():
+        if not movement.fighting:
+            movement.follow(path)
+
+
 def _escort(s: GameSession) -> None:
     c = _map(s)
     if c.escort:
@@ -349,6 +424,7 @@ async def sync_pos(s: GameSession, msg: pb.PosMoveMsg) -> None:
     if s.campaign is not None and msg.routes:
         last = msg.routes[-1]
         s.campaign.pos = (last.x // TILE, last.y // TILE)
+        _companion_path(s, [(r.x // TILE, r.y // TILE) for r in msg.routes])
         if s.campaign.is_warfield:
             from .warfield import broadcast_move  # warfield importa este módulo
 
@@ -803,6 +879,11 @@ def _start_battle(
     team = [m for m in mates(s) if m.battle is None and m.campaign is not None and not m.campaign.fighting]
     room = s.ctx.rooms.of(s.player_id)
     companions = room.companions if room is not None and room.state == PLAYING and c.run is not None else {}
+    moving = _moving_room(s)
+    if moving is not None and moving.companion_map is c:
+        companions = {pid: hero for pid, hero in companions.items()
+                      if pid in moving.companion_moves
+                      and moving.companion_moves[pid].near(c.pos, _companion_radius(s))}
     if room is not None and room.type == PVE and room.state == PLAYING and c.run is not None:
         spec = _with_team(s, spec, team, companions=companions)
     elif team or companions:
@@ -827,6 +908,11 @@ def _start_battle(
             m.send(code, msg)
 
     async def finished(battle: Battle, won: bool) -> None:
+        if moving is not None and moving.companion_map is c:
+            for pid, movement in moving.companion_moves.items():
+                if movement.fighting:
+                    movement.fighting = False
+                    _companion_state(s, pid, movement)
         await (over(battle, won) if over is not None else _battle_over(s, battle, camp, won))
         for m in [*team, *battle.joined]:  # (visto) 232017 #7928: o 4103 com a EXP também para quem não atacou
             if m.snapshot is not None and m.campaign is not None:
@@ -851,6 +937,11 @@ def _start_battle(
         finished,
         settings=s.ctx.world.settings,
     )
+    if moving is not None and moving.companion_map is c:
+        for pid in companions:
+            movement = moving.companion_moves[pid]
+            movement.fighting = True
+            _companion_state(s, pid, movement)
     s.log.info("batalha", nó=camp, battle=s.battle.id, time=[m.player_id for m in team])
     s.battle.start()
 
@@ -1195,6 +1286,10 @@ async def client_state(s: GameSession, msg: pb.LoginStateMsg) -> None:
     if msg.state == BACK_TO_MAP:
         start_talk(s)
         start_patrol(s)
+        if _moving_room(s) is not None:
+            enter = _room_enter(s)
+            _companion_members(s, enter)
+            _send(s, S_ROOM_ENTER, enter)
     if msg.state == BACK_TO_MAP and c is not None and c.fam and not c.ready:
         from . import fam  # fam importa este módulo
 
@@ -1330,7 +1425,10 @@ async def _group_start(s: GameSession, room: Room, content: Mapping[str, Any], m
         enter = _room_enter(o)
         for mate in mates(o):
             enter.player.append(_room_enter(mate).player[0])
+        _companion_members(o, enter)
         _send(o, S_ROOM_ENTER, enter)
+        if (moving := _moving_room(o)) is not None:
+            asyncio.create_task(_companion_walk(o, moving, _map(o)), name=f"companions-{moving.id}")
 
 
 def mates(s: GameSession) -> list[GameSession]:
@@ -1498,6 +1596,11 @@ def _enter_dungeon(
         _send(s, S_MOVIE, pb.PlayerMovieMsg(movieTargetType=3, targetId=0, movieType="MOVIE_MAP_NAME", delay=0))
         if (plot := content["maps"][str(map_id)].get("plot")) is not None:
             _send_plot(s, plot)  # (visto) inglesa #850 (Dinah no 1011), #2317 (1131)
+    if (moving := _moving_room(s)) is not None:
+        enter = _room_enter(s)
+        _companion_members(s, enter)
+        _send(s, S_ROOM_ENTER, enter)
+        asyncio.create_task(_companion_walk(s, moving, c), name=f"companions-{moving.id}")
     return rows
 
 

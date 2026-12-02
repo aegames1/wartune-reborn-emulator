@@ -11,6 +11,7 @@ import itertools
 from dataclasses import dataclass, field
 
 from ..domain.models import PlayerSnapshot
+from .agent_movement import Movement
 
 PVE, PVP, VEHICLE = 0, 1, 2  # RoomMsg.roomType: campanha, PvP (sala de 2 a 4, visto 24/10 #11536) e veículo
 MAX_SEATS = 4  # o oficial tem 4 lugares (visto: ek sahne, capacity 4)
@@ -34,6 +35,8 @@ class Room:
     type: int = PVE  # RoomMsg.roomType
     companions: dict[int, dict] = field(default_factory=dict)
     companion_snapshots: dict[int, PlayerSnapshot] = field(default_factory=dict)
+    companion_moves: dict[int, Movement] = field(default_factory=dict)
+    companion_map: object | None = None
     positions: dict[int, int] = field(default_factory=dict)  # userId -> heroPos da formação da equipe (8277)
 
     def __post_init__(self) -> None:
@@ -116,6 +119,7 @@ class Rooms:
         room.rewarded.discard(player_id)
         room.companions.pop(player_id, None)
         room.companion_snapshots.pop(player_id, None)
+        room.companion_moves.pop(player_id, None)
         room.positions.pop(player_id, None)
         del self._of[player_id]
         return room, False

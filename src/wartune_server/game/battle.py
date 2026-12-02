@@ -602,7 +602,7 @@ class Battle:
         self.send(S_REINFORCE, msg)
         return True
 
-    def join(self, hero: dict[str, Any], viewer: Any) -> bool:
+    def join(self, hero: dict[str, Any], viewer: Any = None, *, position: int = 0) -> bool:
         """Reforço de jogador (8255, 8745): o herói (cópia, ``arena.copy_hero``) entra no lado 1 numa posição livre
         e age a partir da próxima rodada (``_round_order`` relê ``units``). Os de dentro recebem o 72 com o herói
         (cliente ``ReinforceHandler``: ``hero`` vira papel novo); ``viewer`` (quem tem ``send``) recebe o 157 com o
@@ -614,16 +614,20 @@ class Battle:
         taken = {u["pos"] for k in ("soldiers", "heroes") for u in spec.get(k, []) if u.get("side") == PLAYER_SIDE}
         if self._player_msg is not None:
             taken.add(self._player_msg.pos)
-        free = [p for p in TEAM_POS if p not in taken]
+        positions = (1, 3, 4, 6, 7, 9) if spec.get("room_formation") else TEAM_POS
+        free = [p for p in positions if p not in taken]
         if not free:
             return False
         used = [u.living_id for u in self.units] + [self.pet_id] + [s["livingId"] for w in self._waves for s in w]
-        hero = hero | {"side": PLAYER_SIDE, "pos": free[0], "livingId": max(used) + 1}
+        if any(h.get("userId") == hero.get("userId") for h in spec.get("heroes", []) if h.get("side") == PLAYER_SIDE):
+            return False
+        hero = hero | {"side": PLAYER_SIDE, "pos": position if position in free else free[0], "livingId": max(used) + 1}
         spec["heroes"] = [*spec.get("heroes", []), hero]
         self.units.append(self._npc("heroes", hero))
         self.send(S_REINFORCE, _parse({"side": PLAYER_SIDE, "hero": [hero]}, pb.ReinforceMsg()))
-        viewer.send(S_PREPARE, self.prepare_msg())
-        self.joined.append(viewer)
+        if viewer is not None:
+            viewer.send(S_PREPARE, self.prepare_msg())
+            self.joined.append(viewer)
         return True
 
     def _passives(self, unit: Unit, skills: Iterable[int]) -> None:
