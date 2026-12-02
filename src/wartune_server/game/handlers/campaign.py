@@ -30,6 +30,7 @@ from .. import campaign as cm
 from .. import elemental_forest
 from .. import maze as mz
 from ..agent_movement import Movement
+from .. import agent_navigation as nav
 from ..battle import STATS, TEAM_POS, Battle, PlayerHero
 from ..campaign_routes import portal_target
 from ..builders import login as b
@@ -272,6 +273,15 @@ def _companion_members(s: GameSession, enter: pb.RoomEnterMsg) -> None:
     c = _map(s)
     if room.companion_map is not c:
         room.companion_map = c
+        room.companion_objectives.clear()
+        room.companion_visited.clear()
+        row = s.ctx.templates.get("MapInfos", c.map_id, key="Id") or {}
+        room.companion_tiles = nav.map_tiles(int(row.get("MapFileId") or c.map_id))
+        # Only trust collision data when the actual map spawn is walkable.
+        if c.pos not in room.companion_tiles:
+            room.companion_tiles = frozenset()
+        if not room.companion_tiles:
+            s.log.info("companion navigation unavailable", map=c.map_id)
         room.companion_moves = {
             pid: Movement(c.pos, speed=8.0 + i * 0.7)
             for i, pid in enumerate(room.companion_snapshots)
@@ -299,17 +309,95 @@ def _companion_radius(s: GameSession) -> float:
     return max(0.0, float(s.ctx.world.settings.get("dungeon_companion_join_radius", 5)))
 
 
+def _exploring(s: GameSession, room: Room) -> bool:
+    return bool(room.companion_tiles and s.ctx.world.settings.get("dungeon_companion_explore", True)
+                and len(room.companions) == len(room.members) - 1)
+
+
+def _companion_plan(s: GameSession, room: Room, c: CampaignMap, pid: int, movement: Movement) -> None:
+    if movement.fighting:
+        return
+    old = room.companion_objectives.get(pid)
+    if c.fighting:
+        target = c.pos
+        if old == ("fight", c.fighting, target):
+            return
+        path = nav.route(nav.paths(room.companion_tiles, movement.pos), target, 3)
+        if path is not None:
+            movement.pending.clear()
+            movement.follow(path)
+            room.companion_objectives[pid] = ("fight", c.fighting, target)
+        return
+    if old and old[0] == "fight":
+        movement.pending.clear()
+        room.companion_objectives.pop(pid, None)
+        old = None
+    if old and old[0] == "chest":
+        node = c.node(old[1])
+        if node is not None and node["state"] == NORMAL and not c.locked(old[1]):
+            return
+        movement.pending.clear()
+        room.companion_objectives.pop(pid, None)
+    if movement.pending:
+        return
+    reserved = {o[1] for other, o in room.companion_objectives.items() if other != pid and o[0] == "chest"}
+    prev = nav.paths(room.companion_tiles, movement.pos)
+    candidates = []
+    for camp, node in c.nodes.items():
+        if camp in reserved or node["state"] != NORMAL or c.locked(camp):
+            continue
+        chest = _chest(c, camp)
+        # Ordinary currency chests only, never Pandora, VIP, quest or scripted interactions.
+        if not chest or _confirm(c, camp) or not chest.get("drops") or any(int(t) != -100 for t, _ in chest["drops"]):
+            continue
+        target = int(node["posX"]), int(node["posY"])
+        path = nav.route(prev, target, 2)
+        if path is not None:
+            candidates.append((len(path), camp, target, path))
+    if candidates:
+        _, camp, target, path = min(candidates)
+        room.companion_objectives[pid] = ("chest", camp, target)
+        movement.follow(path)
+        return
+    # Explore distinct reachable areas rather than random points through walls.
+    reserved_pos = {o[2] for other, o in room.companion_objectives.items() if other != pid}
+    options = [p for p in prev if p not in reserved_pos and p not in room.companion_visited
+               and 8 <= abs(p[0]-movement.pos[0]) + abs(p[1]-movement.pos[1]) <= 22]
+    if options:
+        target = random.choice(options)
+        room.companion_visited.add(target)
+        room.companion_objectives[pid] = ("explore", 0, target)
+        movement.follow(nav.route(prev, target) or [])
+    else:
+        room.companion_objectives.pop(pid, None)
+        movement.follow(nav.route(prev, c.pos, 3) or [])
+
+
 async def _companion_walk(s: GameSession, room: Room, c: CampaignMap) -> None:
     # Only the leader drives this loop. Identity guards invalidate old map tasks.
     while _moving_room(s) is room and s.campaign is c and room.companion_map is c and not c.finished:
         now = time.monotonic()
         for pid, movement in list(room.companion_moves.items()):
+            if _exploring(s, room):
+                _companion_plan(s, room, c, pid, movement)
             walked = movement.advance(now)
             if walked:
                 msg = pb.PosMoveMsg(mapId=c.map_id, armyId=pid,
                                     routes=[pb.RouteMsg(x=x*TILE, y=y*TILE) for x, y in walked])
                 for who in [s, *mates(s)]:
                     who.send(S_MOVE, msg)
+            objective = room.companion_objectives.get(pid)
+            if (not c.fighting and not movement.fighting and objective and objective[0] == "chest"
+                    and movement.near(objective[2], 2)):
+                camp = objective[1]
+                node = c.node(camp)
+                chest = _chest(c, camp)
+                room.companion_objectives.pop(pid, None)
+                movement.pending.clear()
+                if node is not None and node["state"] == NORMAL and chest and not c.locked(camp):
+                    await _gold_chest(s, camp, chest)
+                    if s.campaign is not c:
+                        return
             if (not movement.fighting and c.fighting and s.battle is not None
                     and movement.near(c.pos, _companion_radius(s))):
                 if s.battle.join(room.companions[pid], position=room.positions.get(pid, 0)):
@@ -321,6 +409,8 @@ async def _companion_walk(s: GameSession, room: Room, c: CampaignMap) -> None:
 def _companion_path(s: GameSession, path: list[tuple[int, int]]) -> None:
     room = _moving_room(s)
     if room is None or room.companion_map is not s.campaign:
+        return
+    if _exploring(s, room):
         return
     for movement in room.companion_moves.values():
         if not movement.fighting:

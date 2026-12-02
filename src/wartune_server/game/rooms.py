@@ -37,6 +37,9 @@ class Room:
     companion_snapshots: dict[int, PlayerSnapshot] = field(default_factory=dict)
     companion_moves: dict[int, Movement] = field(default_factory=dict)
     companion_map: object | None = None
+    companion_objectives: dict[int, tuple[str, int, tuple[int, int]]] = field(default_factory=dict)
+    companion_visited: set[tuple[int, int]] = field(default_factory=set)
+    companion_tiles: frozenset[tuple[int, int]] = field(default_factory=frozenset)
     positions: dict[int, int] = field(default_factory=dict)  # userId -> heroPos da formação da equipe (8277)
 
     def __post_init__(self) -> None:
