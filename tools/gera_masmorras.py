@@ -92,7 +92,7 @@ SPIRE_GP = 300_000
 KING_TYPE, SPIRE_TYPE = 290, 25
 
 
-def _amf3(data: bytes) -> list[Any]:
+def _amf3(data: bytes, *, reset_refs: bool = False) -> list[Any]:
     """Leitor AMF3 mínimo (o que os .titles usam: objetos, arrays, strings, números)."""
     pos, strs, objs, traits = 0, [], [], []
 
@@ -163,6 +163,11 @@ def _amf3(data: bytes) -> list[Any]:
 
     out = []
     while pos < len(data):
+        if reset_refs:
+            # Flash ByteArray.readObject starts a new AMF reference context.
+            strs.clear()
+            objs.clear()
+            traits.clear()
         out.append(val())
     return out
 
