@@ -1086,13 +1086,10 @@ def player_hero(
     )
 
 
-MORPH_GRADE = 55  # cliente PetData.MORPH_OPEN_GRADE
-
-
 def fighting_pet(s: GameSession, msg: pb.HeroMsg) -> dict[str, Any] | None:
     """O mascote em batalha (``isFight``) luta junto, como entrada do ``pets`` (visto peri_uyanis #50: tempId 104101,
     side 1, maxHp 7173 igual ao 4540, skillId = followSkills + changeSkills, headId = petId, petQuality 7). Do nível
-    ``MORPH_GRADE`` em diante o herói leva as skills ativas do modo mascote no ``changeSkillId`` (735101,731001,733101;
+    o herói leva as skills ativas do modo mascote no ``changeSkillId`` (735101,731001,733101;
     a passiva 731201 fica fora)."""
     from .. import arena as A  # noqa: PLC0415  (arena importa handlers)
     from . import pets as P  # noqa: PLC0415  (pets importa shop, que importa este módulo)
@@ -1112,8 +1109,9 @@ def fighting_pet(s: GameSession, msg: pb.HeroMsg) -> dict[str, Any] | None:
     entry |= {"skillId": follow + change, "maxHp": hp, "initHp": hp, "hp": hp, "castTime": 14000}
     entry |= {"follow": [x for x in follow if (templates.get("SkillTempInfos", x) or {}).get("UseWay") != "2"]}
     entry["change"] = change
-    if pet.grade >= MORPH_GRADE:
-        msg.changeSkillId.extend(x for x in change if (templates.get("SkillTempInfos", x) or {}).get("UseWay") != "2")
+    # HeroRoleInfo.canMorph checks awakening charge, not the sylph's level.
+    # A newly obtained sylph must expose its active transformation skills too.
+    msg.changeSkillId.extend(x for x in change if (templates.get("SkillTempInfos", x) or {}).get("UseWay") != "2")
     return entry
 
 
