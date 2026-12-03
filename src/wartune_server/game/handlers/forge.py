@@ -324,11 +324,17 @@ async def compose(s: GameSession, msg: pb.StoreReqMsg) -> None:
         need, cost = planned
     product, made = int(recipe["NewMaterial"]), int(recipe.get("Counts") or 1) * n
     gold = int(recipe.get("NeedGold") or 0) * n
-    has = all(bag.count_of(snap, tid) >= count for tid, count in need)
-    level_ok = c.grades >= int(recipe.get("NeedMinLevel") or 0)
+    materials = [(tid, bag.count_of(snap, tid), count) for tid, count in need]
+    min_level = int(recipe.get("NeedMinLevel") or 0)
+    product_exists = templates.get("ItemTempInfos", product) is not None
     # ponytail: o espaço é conferido antes de consumir (pode recusar quando os materiais liberariam lugar)
-    if not (has and level_ok and c.gold >= gold and templates.get("ItemTempInfos", product)):
-        s.log.info("5153 recusado: material/nível/ouro", pedido=str(msg))
+    if not (all(have >= count for _, have, count in materials)
+            and c.grades >= min_level and c.gold >= gold and product_exists):
+        s.log.info(
+            "5153 recusado: material/nível/ouro", pedido=str(msg),
+            materials=materials, level=c.grades, required_level=min_level,
+            gold=c.gold, required_gold=gold, product=product, product_exists=product_exists,
+        )
         return
     if not bag.fits(snap, templates, [(product, made)], now):
         s.log.info("5153 recusado: mochila cheia", pedido=str(msg))

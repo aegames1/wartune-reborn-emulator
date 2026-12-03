@@ -115,6 +115,20 @@ class GameTemplates:
         categories["SkillTempInfos"] = [MappingProxyType(row) for row in skills]
         return GameTemplates(categories, self._nested)
 
+    def with_restored_compose(self) -> GameTemplates:
+        """Restore the historical Fashion Core unlock without changing other recipes."""
+        from .compose_balance import restored_level
+
+        rows = self.rows("ComposeTempInfos")
+        if not any(restored_level(row) for row in rows):
+            return self
+        categories = dict(self._categories)
+        categories["ComposeTempInfos"] = [
+            MappingProxyType(dict(row, NeedMinLevel="30")) if restored_level(row) else row
+            for row in rows
+        ]
+        return GameTemplates(categories, self._nested)
+
     def fork(self) -> GameTemplates:
         """Independent lists and indexes over the same read-only template rows."""
         return GameTemplates(

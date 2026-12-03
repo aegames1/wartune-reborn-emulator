@@ -108,3 +108,15 @@ async def test_client_export_corrects_revival_labels_only(database: Database) ->
     # Reapplying the presentation-only overlay is harmless.
     store._restore_quest_labels(corrected)
     assert [row.get("CondictionTitle") for row in corrected[0]] == expected
+
+
+async def test_fashion_core_compose_overlay_matches_client_export(database: Database) -> None:
+    data = b'<root><ComposeTempInfos><ComposeTempInfo Id="219" Types="2" Material1="2120043" NewMaterial="208020" NeedMinLevel="46"/><ComposeTempInfo Id="220" NeedMinLevel="40"/></ComposeTempInfos></root>'
+    await store.import_xml(database.engine, data, "test")
+    raw = await store.load(database.engine)
+    restored = raw.with_restored_compose()
+    assert raw.get("ComposeTempInfos", 219, key="Id")["NeedMinLevel"] == "46"
+    assert restored.get("ComposeTempInfos", 219, key="Id")["NeedMinLevel"] == "30"
+    assert restored.get("ComposeTempInfos", 220, key="Id")["NeedMinLevel"] == "40"
+    exported = GameTemplates.parse(await store.export_xml(database.engine, restored_compose=True))
+    assert exported.rows("ComposeTempInfos") == restored.rows("ComposeTempInfos")

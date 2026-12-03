@@ -75,6 +75,7 @@ async def build_services(
         else:
             templates = template_catalog
             keys = await asyncio.to_thread(LoginKeyPair.load_or_create, settings.rsa_key_file)
+        templates = templates.with_restored_compose()
         await _register_server(database, settings, keys, clock)
 
         def uow() -> SqlAlchemyUnitOfWork:
