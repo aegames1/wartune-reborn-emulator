@@ -190,6 +190,21 @@ async def socket_login(s: GameSession, msg: pb.LoginReqMsg) -> None:
     from .fashion import repair_appraisals  # fashion -> player -> login
 
     changed.extend(repair_appraisals(snap, s.ctx.templates))
+    from .. import bag
+
+    # Recover the missing reward for legacy completions once. Retry if the bag is full.
+    starter = rules.quest(snap, 920)
+    if starter is not None and starter.completed and ev.peek(snap, "starter_sylph") is None:
+        seal = 3062001
+        if snap.pets or any(i.template_id == seal for i in snap.items):
+            marker = ev.state(snap, "starter_sylph", now)
+            marker.value = 1
+            changed.append(marker)
+        elif s.ctx.templates.get("ItemTempInfos", seal) and bag.fits(snap, s.ctx.templates, [(seal, 1)], now):
+            changed.extend(bag.add(snap, s.ctx.templates, seal, 1, now))
+            marker = ev.state(snap, "starter_sylph", now)
+            marker.value = 1
+            changed.append(marker)
     # o dia vira antes do PlayerMsg (stamina, energia e attackLeftCount já do dia) e grava junto: senão o 8224
     # recarrega o arena do banco com o dia de ontem
     changed.extend(daily.roll(snap, s.ctx.templates, now, s.ctx.world.settings))

@@ -257,6 +257,30 @@ def pet_string(pet: Pet, templates: GameTemplates) -> str:
     return "|".join([*(",".join(map(str, part)) for part in (head, stats, resists)), m.followSkills, m.changeSkills])
 
 
+def new_sealed_pet(snap: PlayerSnapshot, templates: GameTemplates, seal: Row, bound: bool) -> Pet | None:
+    """Property1 identifies the exact species/tier/quality. Aptitude roll is reconstructed uniformly."""
+    if seal.get("SonType") != "306":
+        return None
+    tpl = templates.get("PetTempInfos", int(seal.get("Property1") or 0))
+    if tpl is None:
+        return None
+    def aptitude(field: str) -> int:
+        values = [int(v) for v in (tpl.get(field) or "0").split(",")]
+        return random.randint(min(values), max(values))
+
+    pet = Pet(
+        snap.character.id or 0, int(tpl["TemplateId"]), tpl.get("TemplateName") or "Sylph",
+        power_apti=aptitude("PowerApt"), intel_apti=aptitude("IntelApt"),
+        physi_apti=aptitude("PhysiApt"), armor_apti=aptitude("ArmorApt"),
+        growth_rate=int(tpl.get("GrowthRate") or 0),
+        follow_skills=tpl.get("FollowSkills") or "", change_skills=tpl.get("ChangeSkills") or "",
+        pos=max((p.pos for p in snap.pets), default=-1) + 1, is_bind=bound,
+    )
+    pet.quality = pet_star(pet, tpl)
+    sync_fast_key(pet, templates)
+    return pet
+
+
 def roster_full(snap: PlayerSnapshot) -> bool:
     """Sem vaga na lista (``petCount``): "You cannot accept the Sylph if your roster is full" (auctionFrame.helpPet)."""
     return len(snap.pets) >= BASE_SLOTS + rules.systems(snap).pet_slots

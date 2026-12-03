@@ -420,9 +420,16 @@ async def quest_finish(s: GameSession, msg: pb.QuestFinishedReqMsg) -> None:
         guild.offer += guild_offer
         guild.total_offer += guild_offer
         guilds_changed.append(guild)
+    starter_state = []
+    if q.template_id == 920:
+        from .. import events as ev
+
+        marker = ev.state(snap, "starter_sylph", now)
+        marker.value = 1
+        starter_state.append(marker)
     items = _unique([*taken, *new])  # uma pilha pode ser gasta e completada
     await s.ctx.characters.save(
-        snap.character, snap.leader, *snap.pawns, *items, *refresh, *guilds_changed, *([pet] if pet else []),
+        snap.character, snap.leader, *snap.pawns, *items, *refresh, *guilds_changed, *starter_state, *([pet] if pet else []),
         delete=tuple(gone),
     )  # fmt: skip
 

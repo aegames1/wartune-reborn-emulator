@@ -308,6 +308,7 @@ async def use_item(s: GameSession, msg: pb.ItemUseMsg) -> None:
     uses = {BOX: _open_box, USE: _use_resource, GEM_BOX: _open_gem_box, BLOOD: _use_blood, EFFECT: _use_effect}
     uses[monsters.FOG_SON_TYPE] = _use_divine_light
     uses[MOUNT_CARD] = _use_mount_card
+    uses["306"] = _use_sylph_seal
     uses[POWER_CARD] = _use_power_card
     if row.get("SonType") == BOUNTY_SCROLL:
         from .offer import use_bounty_scroll  # offer imports player
@@ -709,6 +710,26 @@ async def _use_blood(s: GameSession, item: Item, row: Row, n: int) -> bool:
     _army(s, cards=False)  # (só turco: buyuk_hp_iksiri_kullanim #3-#6) 113, 150, 3 sem o 4902
     _player(s)
     hp_pack(s, healed)
+    return True
+
+
+async def _use_sylph_seal(s: GameSession, item: Item, row: Row, _: int) -> bool:
+    """Sylph seal: one pet per use; do not consume a seal if the roster is full."""
+    from .pets import S_PETS, new_sealed_pet, pets_msg, roster_full
+
+    snap = s.snapshot
+    assert snap is not None
+    templates = s.ctx.templates
+    if roster_full(snap):
+        return False
+    pet = new_sealed_pet(snap, templates, row, item.is_binds)
+    if pet is None:
+        return False
+    changed, gone = _consume(snap, item, 1)
+    await s.ctx.characters.save(pet, *changed, delete=tuple(gone))
+    snap.pets.append(pet)
+    _send_items(s, changed, gone)
+    s.send(S_PETS, pets_msg(snap, templates, [pet]))
     return True
 
 

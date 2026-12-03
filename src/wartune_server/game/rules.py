@@ -1130,6 +1130,9 @@ def quest_rewards(
         for g in templates.find("QuestGoods", TemplateId=template_id)
         if int(g.get("ToJob", "0")) in (0, jt)
     ]
+    # Starter seal for Seeking the Legend; the extracted QuestGoods omits this reward.
+    if template_id == 920 and not any(tid == 3062001 for tid, _ in goods):
+        goods.append((3062001, 1))
     return row, goods
 
 
