@@ -17,7 +17,7 @@ import urllib.request
 from build_asset_manifest import CDN, safe
 
 OFFICIAL = "http://res135-bmclas-sq.7road.net/"
-FALLBACKS = ("http://res134-bmclas-sq.7road.net/", "http://cdn-sqhw.7road.net/", "http://res114lortr.creaction-network.com:8080/")
+FALLBACKS = ("http://cdn-sqhw.7road.net/", "http://res114lortr.creaction-network.com:8080/")
 # This CDN returns 403 for nonexistent objects as well as 404.
 UNAVAILABLE = {"HTTP 403", "HTTP 404"}
 
