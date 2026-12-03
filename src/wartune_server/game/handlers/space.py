@@ -118,13 +118,16 @@ async def _transfer(s: GameSession, node: Row) -> None:
     enter_pet_island(s, target)
 
 
-def enter_pet_island(s: GameSession, map_id: int) -> None:
+def enter_pet_island(s: GameSession, map_id: int, pos: tuple[int, int] | None = None) -> None:
     """Ilha dos pets como no oficial (só turco: peri_adasi_tp #3-#8): 140, 125, 21; o 127 e a patrulha dos pets
     selvagens (4122) saem no 5035 da cena carregada (``campaign.client_state``). Mapa por sessão com os nós da
     captura (#8). Sai pelo botão de sair (5025) ou indo ao space (8688).
     """
     data = pet_island()["maps"][str(map_id)]
-    s.campaign = CampaignMap(map_id, {n["campDataId"]: dict(n) for n in data["nodes"]}, tuple(data["start"]))
+    s.campaign = CampaignMap(
+        map_id, {n["campDataId"]: dict(n) for n in data["nodes"]},
+        pos if pos is not None else tuple(data["start"]),
+    )
     space.leave(s)  # some da cidade do céu dos outros enquanto está na ilha
     s.send(S_MAP_SYNC, map_sync(s, ARMY_IDLE))
     room = pb.RoomCreatedMsg(createdType=ROOM_ENTER)
