@@ -203,6 +203,9 @@ async def mount_avatar_list(s: GameSession, _: object) -> None:
     send_avatars(s)
     await vip_mount_expired(s)  # (visto) 232017 #18-#20: 4427, 4610, 4426
     send_mount(s)
+    # Reapply the persisted ride/rest state after the client initializes its mount manager.
+    if s.snapshot is not None and mount_info(s.snapshot, s.ctx.templates) is not None:
+        _army(s, cards=False)
 
 
 async def _activate(s: GameSession, msg: pb.MountEditMsg) -> None:

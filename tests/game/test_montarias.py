@@ -141,3 +141,30 @@ async def test_estrela_gasta_hoof_enche_a_bencao_e_sobe(tmp_path: Path, monkeypa
         snap.character.grades = systems.STAR_GRADE - 1
         g.client.send(8529, pb.MountEditMsg(op=6, propertyType=1000))
         assert await g.idle() == []
+
+
+@pytest.mark.parametrize("ride", [0, 1])
+async def test_mount_ride_restored_after_relogin(tmp_path: Path, ride: int) -> None:
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = snap_of(g)
+        assert snap.systems is not None
+        snap.systems.mount_avatars = f"{RUBY},{SHADOW}"
+        snap.systems.mount_template = RUBY
+        await g.server.services.characters.save(snap.systems)
+        await g.idle()
+        g.client.send(8529, pb.MountEditMsg(op=2, param1=SHADOW))
+        await g.until(150)
+        g.client.send(8529, pb.MountEditMsg(op=3, param1=ride))
+        await g.until(150)
+        again = await g.connect()
+        restored = snap_of(again)
+        assert restored.systems is not None
+        assert restored.systems.mount_template == SHADOW
+        await again.idle()
+        again.client.send(8530)
+        got = await again.until(4426)
+        assert pb.MountInfoMsg.FromString(got[-1].body).mountTempId == SHADOW
+        got = await again.until(150)
+        army = pb.ArmyArmyMsg.FromString(got[-1].body)
+        assert army.HasField("mountTempId")
+        assert army.mountTempId == (SHADOW if ride else 0)
