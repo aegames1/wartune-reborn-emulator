@@ -131,3 +131,52 @@ async def test_riot_fights_count_rage_and_bring_the_boss(tmp_path: Path, monkeyp
         g.client.send(20008)
         await g.idle()
         assert {n["state"] for n in riots} == {8}
+
+
+async def test_ordinary_sylph_fights_and_respawns_outside_invasion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wartune_server.game.handlers.space import enter_pet_island
+    from wartune_server.templates.repository import GameTemplates
+
+    real = GameTemplates.get
+
+    def weak(self: GameTemplates, table: str, value: object, **kw: object) -> object:
+        row = real(self, table, value, **kw)  # type: ignore[arg-type]
+        if table == "GameHeroTemp" and value == 75102 and row is not None:
+            return {**row, "Live": "1", "Attack": "1", "MagicAttack": "1"}
+        return row
+
+    monkeypatch.setattr(GameTemplates, "get", weak)
+    clock = FakeClock(_at(8, 30))
+    async with logged_in(tmp_path, novice=19000, clock=clock) as g:
+        session = g.server.online.get(g.user_id)
+        assert session is not None and session.snapshot is not None
+        session.snapshot.character.grades = 50
+        enter_pet_island(session, 20001)
+        await g.idle()
+        assert session.campaign is not None
+        nodes = session.campaign.nodes
+        ordinary = [n for n in nodes.values() if n["masterType"] == 91 and n["heroTempId"] == 75102]
+        assert len(ordinary) == 37
+        assert all(n["state"] == 1 for n in ordinary)
+        assert all(n["state"] == 8 for n in nodes.values() if n["masterType"] == 1003)
+        node = ordinary[0]
+        camp = node["campDataId"]
+        for attempt in range(2):
+            g.client.send(5125, pb.CampaignReqMsg(paraInt1=camp))
+            prepare = pb.BattlePrepareMsg.FromString((await g.until(157))[-1].body)
+            assert prepare.battleType == 6
+            got = await g.fight(prepare)
+            got += await g.idle()
+            assert any(p.code == 4103 and pb.BattleReportMsg.FromString(p.body).battleResult == 1 for p in got)
+            assert session.ctx.pet_rage == {}
+            assert node["state"] == 8
+            essence = [i for i in session.snapshot.items if i.template_id == 3101021]
+            assert len(essence) == 1 and essence[0].count == attempt + 1
+            clock.advance(30)
+            g.client.send(20008)
+            await g.idle()
+            assert node["state"] == 1
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert sum(i.count for i in saved.items if i.template_id == 3101021) == 2
