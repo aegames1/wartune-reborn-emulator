@@ -124,6 +124,8 @@ def maze_refusal(snap: PlayerSnapshot, templates: GameTemplates, tower: mz.Tower
     first = max(tower.index, 1)
     if load(snap) is not None:
         return BUSY
+    if tower.index <= 0 and tower.enters >= int(cfg["max_enter"]):
+        return BROKEN  # No daily entries left.
     if tower.record < int(cfg["sweep_from"]) or not first <= last <= tower.record - 1:
         return BAD_LAYER
     if snap.character.gold < (last - first + 1) * gold_cost(templates, MAZE):

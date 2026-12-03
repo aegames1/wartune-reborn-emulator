@@ -150,6 +150,7 @@ async def _maze_start(s: GameSession, msg: pb.CampaignSweepReq) -> None:
     """Varredura do labirinto (``MazeMopupPrepareFrame``: ``eIndex`` = o último andar). (só turco: yeralti #2-#4)
     109, 140 do exército ocupado e o 4425 status 1 (sem ``campaignId``)."""
     from .campaign import ARMY_FIGHTING, S_MAP_SYNC, map_sync  # campaign importa login, que importa este módulo
+    from .tower import S_TOWER_INFO, _info
 
     snap = s.snapshot
     assert snap is not None
@@ -161,11 +162,16 @@ async def _maze_start(s: GameSession, msg: pb.CampaignSweepReq) -> None:
         s.log.info("8528 do labirinto recusado", status=why, até=msg.eIndex, andar=tower.index)
         _send(s, pb.CampaignSweepRsp(status=why, sweepType=sw.MAZE))
         return
-    first = max(tower.index, 1)
+    # A blitz from floor zero starts a run, even if cancelled before the first reward.
+    if tower.index <= 0:
+        tower.enters += 1
+        tower.index, tower.gp, tower.items, tower.double, tower.dead = 1, 0, [], False, False
+    first = tower.index
     new = sw.Sweep(kind.campaign, msg.eIndex - first + 1, b.fmt_time(now), kind=sw.MAZE, first=first)
     out = sw.response(new, templates, now, sw.OK)
     out.ClearField("result")  # (só turco: #4) o 4425 do começo vai só com o status
-    await s.ctx.characters.save(sw.store(snap, new, now))
+    await s.ctx.characters.save(mz.store(snap, tower, now, kind), sw.store(snap, new, now))
+    s.send(S_TOWER_INFO, _info(s, tower, kind))
     s.log.info("varredura do labirinto começou", de=first, até=msg.eIndex)
     castle_yield(s)
     s.send(S_MAP_SYNC, map_sync(s, ARMY_FIGHTING))
