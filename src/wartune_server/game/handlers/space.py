@@ -18,7 +18,7 @@ from ..campaign import PET_ISLANDS, CampaignMap
 from ..router import router
 from ..session import GameSession
 from .campaign import ARMY_IDLE, leave_quarry, map_sync
-from .room import leave_room
+from .room import exit_player_room
 
 MAX_PATH = 16  # o cliente manda no máximo ~7 passos; o resto é repassado a todos, então corta
 MAX_USERS = 50  # 8701: jogadores por pedido
@@ -171,8 +171,7 @@ async def leave_pet_island(s: GameSession, msg: pb.RoomExitMsg) -> None:
     if leave_boss(s):
         space.enter(s)
         return
-    if s.ctx.rooms.of(s.player_id) is not None:
-        leave_room(s)
+    if exit_player_room(s):
         return
     from .altar import leave as leave_altar  # altar importa space
     from .guildwar import leave_war  # guildwar importa space
