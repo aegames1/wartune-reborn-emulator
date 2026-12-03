@@ -20,7 +20,7 @@ from typing import Any
 
 from ...domain.models import Item
 from ...protocol.messages import wartune_pb2 as pb
-from .. import bag, outer_city, rewards, server_state
+from .. import bag, outer_city, rewards, rules, server_state
 from .. import pet_defend as pd
 from ..arena import npc_hero
 from ..battle import Battle
@@ -143,11 +143,15 @@ async def attack(s: GameSession, camp: int, node: dict[str, Any]) -> None:
     assert c is not None and snap is not None
     win, hero_id = _window(s), int(node["heroTempId"])
     ordinary = node["masterType"] == WILD and hero_id in ESSENCES
+    challenge = c.map_id == 20001 and camp == 2000149 and hero_id == 20010
+    quest = rules.quest(snap, 921) if challenge else None
+    if challenge and (quest is None or quest.completed or quest.progress >= 1):
+        return
     kind = pd.kind(hero_id)
     if (
         s.battle is not None or c.fighting or node["state"] != NORMAL
         or snap.character.grades < 50
-        or (not ordinary and (node["masterType"] != RIOT or win is None or win[2] != c.map_id or kind is None))
+        or (not ordinary and not challenge and (node["masterType"] != RIOT or win is None or win[2] != c.map_id or kind is None))
     ):
         s.log.info("sylph atoll: fight refused", nó=camp, heroi=hero_id)
         return
@@ -185,6 +189,8 @@ async def attack(s: GameSession, camp: int, node: dict[str, Any]) -> None:
     async def finished(battle: Battle, won: bool) -> None:
         if ordinary:
             await _over(s, battle, camp, None, None, won, essence=ESSENCES[hero_id])
+        elif challenge:
+            await _over(s, battle, camp, None, None, won, challenge=True)
         else:
             assert kind is not None and win is not None
             await _over(s, battle, camp, kind, win[0], won)
@@ -198,7 +204,7 @@ async def attack(s: GameSession, camp: int, node: dict[str, Any]) -> None:
 
 async def _over(
     s: GameSession, battle: Battle, camp: int, kind: int | None, start: datetime | None, won: bool,
-    *, essence: int = 0,
+    *, essence: int = 0, challenge: bool = False,
 ) -> None:
     """Fim: tropas, 4103, prêmio (até o teto do dia) e fúria; o 4686 novo vai a todos (a fúria é do andar) e os
     nós do chefe aparecem quando ela enche."""
@@ -215,13 +221,26 @@ async def _over(
     drops: list[tuple[int, int]] = []
     new: list[Item] = []
     text = ""
-    if won and essence:
+    quests = []
+    if won and challenge:
+        quests = rules.quest_event(snap, templates, rules.HERO_KILL_CONDITION, 20010, 1)
+        rows.extend(quests)
+    elif won and essence:
         if templates.get("ItemTempInfos", essence) and bag.fits(snap, templates, [(essence, 1)], now):
             new = bag.add(snap, templates, essence, 1, now)
             rows.extend(new)
             text = rewards.received(templates, [(essence, 1)])
         else:
             s.log.info("sylph atoll: essence unavailable or bag full", item=essence)
+        q = rules.quest(snap, 920)
+        if (s.campaign is not None and s.campaign.map_id == 20001
+                and q is not None and not q.completed and not rules.goods_count(snap, 2100025)
+                and templates.get("ItemTempInfos", 2100025)
+                and bag.fits(snap, templates, [(2100025, 1)], now)):
+            gained = bag.add(snap, templates, 2100025, 1, now)
+            new.extend(gained)
+            rows.extend(gained)
+            text = rewards.received(templates, [(2100025, 1)]) if not text else text + "; " + rewards.received(templates, [(2100025, 1)])
     elif won:
         assert kind is not None and start is not None
         st = pd.count_state(snap, kind, now)
@@ -243,6 +262,10 @@ async def _over(
             await server_state.save(s.ctx, server_state.PET_RAGE)
     if rows:
         await s.ctx.characters.save(*rows)
+    if quests:
+        from ..builders.player import quest_update
+
+        s.send(112, quest_update(quests, rules.quest_bitmap(snap)))
     s.send(S_REPORT, _report(battle, won, 0))
     s.send(S_FULL_ARMY, b.complete(_army(s)))
     s.send(S_ARMY_PAWN, castle_pawns(snap, templates))
@@ -253,7 +276,7 @@ async def _over(
         s.send(S_ARMY_POS, _army_brief(s, ARMY_IDLE))
         if essence and won:
             c.collected[camp] = now
-        _node_update(s, camp, DONE if won else NORMAL, fresh=won)
+        _node_update(s, camp, DONE if won and not challenge else NORMAL, fresh=won and not challenge)
         if essence and not won:
             from ...content import pet_island
 
@@ -270,7 +293,7 @@ async def _over(
         from .campaign import _offer_kills
 
         await _offer_kills(s)
-    elif won:
+    elif won and not challenge:
         s.send(S_STATE, _state(s, peace=True))  # contadores novos só para quem lutou
         for o in s.ctx.online.sessions():
             if o is not s and o.snapshot is not None and o.pet_defend_map:
