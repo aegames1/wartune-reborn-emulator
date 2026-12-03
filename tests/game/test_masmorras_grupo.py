@@ -206,3 +206,40 @@ async def test_completed_group_returns_to_reusable_room(tmp_path: Path) -> None:
         a.client.send(5039, pb.CampaignReqMsg(paraInt2=9013, paraBool1=True))
         await a.until(83)
         assert s.campaign is not None and s.campaign.run is not None and not s.campaign.run.rewarded
+
+
+@pytest.mark.parametrize("opcode", [5025, 5120])
+async def test_group_exit_restores_city(tmp_path: Path, opcode: int) -> None:
+    async with logged_in(tmp_path, novice=33000) as a:
+        a.client.send(5023, pb.RoomReqMsg(capacity=4))
+        room_id = pb.RoomMsg.FromString(next(p.body for p in await a.idle() if p.code == 12)).roomId
+        a.client.send(5034, pb.RoomReqMsg(roomId=room_id, dungeonId=1, campaignId=9013))
+        await a.idle()
+        a.client.send(5039, pb.CampaignReqMsg(paraInt2=9013, paraBool1=False))
+        await a.until(83)
+        s = a.server.online.get(a.user_id)
+        assert s is not None and s.campaign is not None
+        a.client.send(opcode, pb.RoomExitMsg())
+        codes = {p.code for p in await a.idle()}
+        assert {15, 22, 4595} <= codes
+        assert s.campaign is None and s.ctx.rooms.of(a.user_id) is None
+
+
+@pytest.mark.parametrize("opcode", [5025, 5120])
+async def test_completed_group_exit_restores_city(tmp_path: Path, opcode: int) -> None:
+    async with logged_in(tmp_path, novice=33000) as a:
+        a.client.send(5023, pb.RoomReqMsg(capacity=4))
+        room_id = pb.RoomMsg.FromString(next(p.body for p in await a.idle() if p.code == 12)).roomId
+        a.client.send(5034, pb.RoomReqMsg(roomId=room_id, dungeonId=1, campaignId=9013))
+        await a.idle()
+        a.client.send(5039, pb.CampaignReqMsg(paraInt2=9013, paraBool1=False))
+        await a.until(83)
+        _weak(a, 227108)
+        assert 135 in {p.code for p in await battle(a, 227108)}
+        a.client.send(5180, pb.CampaignReqMsg(paraInt1=1))
+        await a.idle()
+        a.client.send(opcode, pb.RoomExitMsg())
+        codes = {p.code for p in await a.idle()}
+        assert {15, 4595} <= codes
+        s = a.server.online.get(a.user_id)
+        assert s is not None and s.campaign is None and s.ctx.rooms.of(a.user_id) is None
