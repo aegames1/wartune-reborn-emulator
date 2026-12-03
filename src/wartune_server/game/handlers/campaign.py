@@ -783,6 +783,12 @@ async def arrive(s: GameSession, msg: pb.CampaignReqMsg) -> None:
             node["masterType"] == pet_defend.WILD and node["heroTempId"] in pet_defend.ESSENCES
         ):
             await pet_defend.attack(s, camp, node)
+        elif node["masterType"] == 61 and node.get("param4") in ("1", "2"):
+            # PetLandDialogFrame expects the runtime nodeId, not campDataId.
+            _send(s, S_CONFIRM, pb.CampaignConfirmMsg(
+                type=4, mapId=c.map_id, nodeId=node["nodeId"],
+                title=node["nodeName"], body=node["param3"],
+            ))
         elif node["masterType"] == 171:
             from ...content import pet_island
             from .space import enter_pet_island
