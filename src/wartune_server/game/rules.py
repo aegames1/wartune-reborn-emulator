@@ -830,6 +830,16 @@ def active_script(hero: Hero) -> str:
     return hero.skill_script2 if hero.skill_index == 1 else hero.skill_script
 
 
+HOLY_SEAL_SKILLS = {1: 10011, 2: 20011, 3: 30011}
+
+def combat_skills(hero: Hero, job: int, templates: GameTemplates) -> list[int]:
+    skills = [int(x) for x in active_script(hero).split(",") if x]
+    seal = HOLY_SEAL_SKILLS.get(job_type(job))
+    if hero.grades >= 50 and seal and templates.get("SkillTempInfos", seal):
+        skills.append(seal)
+    return list(dict.fromkeys(skills))
+
+
 def refresh_skill_point(hero: Hero, templates: GameTemplates) -> None:
     hero.skill_point = skill_points(hero, templates, active_script(hero))
 
