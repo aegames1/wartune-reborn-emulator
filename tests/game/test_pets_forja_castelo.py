@@ -118,13 +118,11 @@ def test_receita_so_vale_se_o_pet_resultante_tem_template() -> None:
 
 def test_refino_sorteia_so_atributos_com_grade() -> None:
     templates = GameTemplates.parse(TEMPLATES.read_bytes())
-    bag._random_pool.clear()
     pool = set(bag.random_skill_pool(templates))
     # atributos vistos nas capturas (só turco: login, ciftlik, atolye_item_basma_ve_mozaik): todos com Grades 1-10
     assert {70941, 71157, 72141, 70218, 71033, 70302} <= pool
     # +0 com valor 500000 (Power+0), MATK de Grades 0 e Conat (tropas) nunca saem
     assert not pool & {70100, 70800, 71200}
-    bag._random_pool.clear()
 
 
 async def test_equipamento_do_mascote_na_bolsa_26_soma_nos_bag(tmp_path: Path) -> None:
