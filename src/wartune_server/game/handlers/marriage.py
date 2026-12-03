@@ -623,7 +623,8 @@ async def upgrade_ring(s: GameSession, msg: pb.MarriageOpMsg) -> None:
     data = couple(m)
     grade, gp = marriage_ring.progress(m, s.player_id)
     grade, gp, used = marriage_ring.advance(
-        s.ctx.templates, grade, gp, int(data["happy"]), 1 if msg.property1 == 1 else 50
+        s.ctx.templates, grade, gp, int(data["happy"]), 1 if msg.property1 == 1 else 50,
+        lucky_chance=max(0.0, min(1.0, float(s.ctx.world.settings.get("marriage_ring_lucky_chance", 0.10)))),
     )
     if not used:
         alert(s, "Your wedding ring is at its current upgrade limit.")

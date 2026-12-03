@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import random
+from collections.abc import Callable
 
 from ..domain.models import Marriage, MarriageState, PlayerSnapshot
 from ..templates.repository import GameTemplates, Row
 
 MAX_GRADE = 9
 EXP_PER_HEART = 10
+LUCKY_CHANCE = 0.10
+LUCKY_MULTIPLIER = 4
 HEART = 208036
 
 
@@ -24,7 +28,10 @@ def row(templates: GameTemplates, grade: int) -> Row | None:
     return next(templates.find("UpGradeTempInfos", Types="36", Grades=grade), None)
 
 
-def advance(templates: GameTemplates, grade: int, gp: int, happy: int, attempts: int) -> tuple[int, int, int]:
+def advance(
+    templates: GameTemplates, grade: int, gp: int, happy: int, attempts: int,
+    *, lucky_chance: float = LUCKY_CHANCE, roll: Callable[[], float] = random.random,
+) -> tuple[int, int, int]:
     """Return grade, progress and units used; stop at a satisfaction gate or maximum grade."""
     used = 0
     while used < attempts and grade < MAX_GRADE:
@@ -35,7 +42,7 @@ def advance(templates: GameTemplates, grade: int, gp: int, happy: int, attempts:
         satisfaction = int(target.get("TemplateId") or 0)
         if need <= 0 or (gp >= need and happy < satisfaction):
             break
-        gp += EXP_PER_HEART
+        gp += EXP_PER_HEART * (LUCKY_MULTIPLIER if roll() < lucky_chance else 1)
         used += 1
         if gp >= need:
             if happy < satisfaction:
