@@ -21,7 +21,6 @@ from .player import _army, _player
 
 S_SKILL, S_SKILL_RESET, S_TALENT_UP, S_TALENT, S_RUNE, S_ITEMS = 60, 61, 4430, 4431, 4495, 115
 S_QUESTS = 112  # QuestUpdatedRspMsg
-TALENT = "10"  # SkillTempInfo.MasterType do talento
 TALENT_GRADE = "21"  # UpGradeTempInfo.Types: TemplateId = ouro, Data = EXP para o próximo grau
 FREE_RESET_GRADE = 25  # SkillView: abaixo deste nível o reset de skill é grátis
 TALENT_RESET_POINT = 895  # TalentView inglês: "armyII.viewII.talent.content01" com 895
@@ -54,20 +53,22 @@ def leader(s: GameSession) -> tuple[PlayerSnapshot, Hero]:
 
 @router.on(5185)
 async def skill_upgrade(s: GameSession, msg: pb.HeroAddPointReqMsg) -> None:
-    """Aprende/sobe uma skill (ou talento, MasterType 10) para ``skillTempId``: 1 ponto por grau.
+    """Aprende/sobe uma skill (ou talento, MasterType 10/20/30) para ``skillTempId``: 1 ponto por grau.
     tutorial_en #1141-#1143 (30111): 150 e 60 {templateId, index, type 0}."""
     snap, hero = leader(s)
     templates = s.ctx.templates
     tpl = skill(templates, msg.skillTempId)
-    talent = tpl is not None and tpl["MasterType"] == TALENT
+    job = rules.job_type(snap.character.job)
+    talent = msg.type == 1
+    expected_master = str(job * 10 if talent else job)
+    if msg.type not in (0, 1) or tpl is None or tpl["MasterType"] != expected_master:
+        s.log.info("5185 recusado", pedido=str(msg), master=(tpl or {}).get("MasterType"), esperado=expected_master)
+        return
     attr = "talent_script" if talent else ("skill_script2" if hero.skill_index == 1 else "skill_script")
     script = [x for x in getattr(hero, attr).split(",") if x]
     current = next(
-        (x for x in script if (skill(templates, x) or {}).get("SonType") == (tpl or {}).get("SonType")), None
+        (x for x in script if (skill(templates, x) or {}).get("SonType") == tpl["SonType"]), None
     )
-    if tpl is None or (not talent and int(tpl["MasterType"]) != rules.job_type(snap.character.job)):
-        s.log.info("5185 recusado", pedido=str(msg))
-        return
     follows = (
         (skill(templates, current) or {}).get("NextTemplateId") == tpl["TemplateId"]
         if current
