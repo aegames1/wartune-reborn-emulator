@@ -20,8 +20,8 @@ pytestmark = pytest.mark.skipif(not TEMPLATES.exists(), reason="precisa de data/
 MATERIALS = (2100019, 2100020, 2100021)
 
 
-@pytest.mark.parametrize("swamp_boss", [133204, 134204])
-async def test_revival_materials_from_rewarded_boss_victories(tmp_path: Path, swamp_boss: int) -> None:
+@pytest.mark.parametrize("swamp_stage", [0, 1])
+async def test_revival_materials_from_rewarded_boss_victories(tmp_path: Path, swamp_stage: int) -> None:
     async with logged_in(tmp_path, novice=19000) as g:
         s = g.server.online.get(g.user_id)
         assert s is not None and s.snapshot is not None
@@ -36,15 +36,19 @@ async def test_revival_materials_from_rewarded_boss_victories(tmp_path: Path, sw
         } == {(28, item, 1, cid) for item, cid in zip(MATERIALS, (1202, 1203, 1204), strict=True)}
         assert not rules.quest_done(snap, templates, quest, now)
 
-        for index, (cid, boss, item) in enumerate(
-            zip((1202, 1203, 1204), (131304, swamp_boss, 135204), MATERIALS, strict=True)
+        for index, (cid, hero, item) in enumerate(
+            zip((1202, 1203, 1204), (1161, 1171, 1181), MATERIALS, strict=True)
         ):
             content = s.ctx.world.campaigns[cid]
-            stage, maps = next(
-                (i, tuple(int(m) for m in row))
-                for i, row in enumerate(content["stages"])
-                if int(row[-1]) == boss // 100
-            )
+            stage = swamp_stage if cid == 1203 else 0
+            maps = tuple(int(m) for m in content["stages"][stage])
+            # The reconstructed layout can renumber nodes; identify the actual final boss.
+            (boss,) = [
+                int(n["campDataId"]) for n in content["maps"][str(maps[-1])]["nodes"]
+                if n["masterType"] == 41
+                and any(u["side"] == 2 and u["tempId"] == hero
+                        for u in content["battles"].get(str(n["campDataId"]), {}).get("heroes", []))
+            ]
             run = StageRun(cid, stage, maps, now, rewarded=True)
             # Start on the final map and bypass unrelated portal/plot interactions.
             # The fight itself and its reward/persistence path are unmocked.
