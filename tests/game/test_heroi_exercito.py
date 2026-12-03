@@ -146,8 +146,27 @@ async def test_skills_second_set_and_reset(tmp_path: Path) -> None:
         hero = pb.ArmyArmyMsg.FromString((await g.until(150))[-1].body).simpleHeroInfo
         assert (hero.skillIndex, hero.isActiveSecond, hero.skillScript, hero.skillPoint) == (1, True, "30711,30811,", 2)
 
+        # Each build owns its hotbar; packet 150 must restore the selected layout.
+        second_key = "308,307,0,0,0,"
+        first_key = "301,307,308,0,0,"
+        g.client.send(5167, pb.HeroFastKeyMsg(fastKey=second_key))
+        reply = pb.HeroFastKeyMsg.FromString((await g.until(64))[-1].body)
+        assert reply.setResult and reply.fastKey == second_key
+
         g.client.send(8480, pb.HeroSkillChangeMsg(index=0))
-        await g.until(150)
+        hero = pb.ArmyArmyMsg.FromString((await g.until(150))[-1].body).simpleHeroInfo
+        assert hero.fastKey == "307,308,301,"
+        g.client.send(5167, pb.HeroFastKeyMsg(fastKey=first_key))
+        await g.until(64)
+
+        g.client.send(8480, pb.HeroSkillChangeMsg(index=1))
+        hero = pb.ArmyArmyMsg.FromString((await g.until(150))[-1].body).simpleHeroInfo
+        assert hero.fastKey == second_key
+        g.client.send(8480, pb.HeroSkillChangeMsg(index=0))
+        hero = pb.ArmyArmyMsg.FromString((await g.until(150))[-1].body).simpleHeroInfo
+        assert hero.fastKey == first_key
+        assert (snap.leader.fast_key, snap.leader.fast_key2) == (first_key, second_key)
+
         g.client.send(5184, pb.PayTypeMsg(payType=0, type=0))  # abaixo do nível 25: grátis
         got = await g.until(150)
         got += await g.until(60)
