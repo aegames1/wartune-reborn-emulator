@@ -1,0 +1,137 @@
+"""Audit or download missing paths from build_asset_manifest.py.
+
+Dry run by default; --download enables network requests. Candidates require
+--include-candidates. Existing files, including patched SWFs, are never replaced.
+"""
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from build_asset_manifest import CDN, safe
+
+OFFICIAL = "http://res135-bmclas-sq.7road.net/"
+
+
+def target_for(root, path):
+    if not isinstance(path, str) or not safe(path):
+        raise ValueError("Unsafe asset path")
+    target = root / path
+    if not target.resolve().is_relative_to(root.resolve()):
+        raise ValueError("Asset path escapes CDN")
+    return target
+
+
+def fetch(base, root, path):
+    target = target_for(root, path)
+    if target.exists():
+        return "present"
+    url = base.rstrip("/") + "/" + urllib.parse.quote(path, safe="/")
+    tmp = None
+    try:
+        with urllib.request.urlopen(url, timeout=45) as response:
+            head = response.read(4096)
+            if not head or "text/html" in response.headers.get("Content-Type", "").lower() or head.lstrip().lower().startswith((b"<html", b"<!doctype html")):
+                return "invalid response"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as out:
+                tmp = Path(out.name)
+                out.write(head)
+                size = len(head)
+                while chunk := response.read(65536):
+                    out.write(chunk)
+                    size += len(chunk)
+                expected = response.headers.get("Content-Length")
+                if expected is not None and size != int(expected):
+                    return "truncated response"
+            # Hard link publishes a complete file atomically without replacing an
+            # existing destination (including on Windows NTFS).
+            try:
+                os.link(tmp, target)
+            except FileExistsError:
+                return "present"
+        return "downloaded"
+    except urllib.error.HTTPError as exc:
+        return f"HTTP {exc.code}"
+    except (OSError, ValueError) as exc:
+        return f"error: {exc}"
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, default=Path("asset_manifest.json"))
+    parser.add_argument("--cdn", type=Path, default=CDN)
+    parser.add_argument("--base", default=OFFICIAL)
+    parser.add_argument("--download", action="store_true")
+    parser.add_argument("--include-candidates", action="store_true")
+    parser.add_argument("--prefix", default="")
+    parser.add_argument("--delay", type=float, default=0.5)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--report", type=Path, default=Path("asset_fetch_report.jsonl"))
+    parser.add_argument("--retry-404", action="store_true")
+    args = parser.parse_args()
+    if args.delay < 0 or (args.limit is not None and args.limit < 1):
+        parser.error("Invalid delay or limit")
+    if not args.cdn.is_dir():
+        parser.error("CDN directory does not exist")
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    if manifest.get("schema") != 1:
+        parser.error("Unsupported manifest schema")
+    if urllib.parse.urlsplit(args.base).scheme not in ("http", "https"):
+        parser.error("CDN base must be HTTP or HTTPS")
+    previous_404 = set()
+    if args.report.exists() and not args.retry_404:
+        for line in args.report.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                if row.get("base") == args.base and row.get("status") == "HTTP 404":
+                    previous_404.add(row["path"])
+            except (ValueError, KeyError):
+                continue
+    pending = []
+    for entry in manifest["assets"]:
+        path = entry["path"]
+        if not path.startswith(args.prefix) or (entry["candidate"] and not args.include_candidates):
+            continue
+        if not target_for(args.cdn, path).exists() and path not in previous_404:
+            pending.append(path)
+    pending = sorted(set(pending))
+    print(f"Missing eligible paths: {len(pending)}; cached 404s: {len(previous_404)}")
+    if args.limit:
+        pending = pending[:args.limit]
+    if not args.download:
+        for path in pending:
+            print(path)
+        print("Dry run: no network requests. Use --download to fetch.")
+        return
+    counts = Counter()
+    consecutive_errors = 0
+    with args.report.open("a", encoding="utf-8") as report:
+        for path in pending:
+            status = fetch(args.base, args.cdn, path)
+            counts[status] += 1
+            print(f"{status}: {path}", flush=True)
+            report.write(json.dumps({"base": args.base, "path": path, "status": status}) + "\n")
+            report.flush()
+            if status in ("HTTP 429", "HTTP 403", "HTTP 503"):
+                print("CDN rejected or throttled requests; stopping.")
+                break
+            consecutive_errors = consecutive_errors + 1 if status.startswith("error:") else 0
+            if consecutive_errors >= 5:
+                print("Repeated network or filesystem failures; stopping.")
+                break
+            time.sleep(args.delay)
+    print(dict(counts))
+
+
+if __name__ == "__main__":
+    main()
