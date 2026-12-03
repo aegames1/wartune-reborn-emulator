@@ -63,6 +63,11 @@ class Game:
 
     async def idle(self, seconds: float = 0.15) -> list[Packet]:
         """Tudo que chegar até o servidor ficar ``seconds`` sem mandar nada."""
+        # Opt-in benchmark: shorten only the default quiet window, not explicit timing waits.
+        if seconds == 0.15 and (override := os.environ.get("WARTUNE_TEST_IDLE_SECONDS")):
+            seconds = float(override)
+            if not 0.01 <= seconds <= 0.15:
+                raise ValueError("WARTUNE_TEST_IDLE_SECONDS must be between 0.01 and 0.15")
         got: list[Packet] = []
         c = self.client
         loop = asyncio.get_running_loop()
