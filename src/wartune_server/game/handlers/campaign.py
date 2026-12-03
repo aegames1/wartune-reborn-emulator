@@ -1016,6 +1016,14 @@ def player_hero(
     for name, value in stats.resists.items():  # gemas da guarda de batalha (HeroMsg.fireResi..reduceResi)
         setattr(msg, name, value)
     msg.skillId.extend(int(x) for x in rules.active_script(leader).split(",") if x)
+    # Active talents (Holy Seal) are learned separately from the selected class tree.
+    for entry in leader.talent_script.split(","):
+        if not entry:
+            continue
+        skill_id = int(entry)
+        row = s.ctx.templates.get("SkillTempInfos", skill_id)
+        if row and row.get("UseWay") != "2" and skill_id not in msg.skillId:
+            msg.skillId.append(skill_id)
     # Z/X slots are BattlePropItems, not ordinary shortcut skills.
     slots = 2 if leader.grades >= int(rules.config(s.ctx.templates, "CarryTwoRune", "40")) else 1
     learned = {entry.split(":")[0] for entry in leader.runes.split(",") if entry}
