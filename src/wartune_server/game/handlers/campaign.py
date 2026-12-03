@@ -1205,13 +1205,13 @@ def _start_battle(
                 moving.encounters.release(encounter)
                 moving.companion_finalizing = bool(won and c.ending is not None)
 
-    catacombs = mz.kind_of(c.map_id) == mz.CATACOMBS
-    if catacombs:
+    maze_floor = mz.is_floor(c.map_id)
+    if maze_floor:
         # The generated maze encounters contain only enemies (livingIds 4+).
         # Use the normal solo hero formation and reserve 2/3 for actual troops.
         spec = spec | {"player": spec["player"] | {"pos": 4}}
     hero = player_hero(s, spec, boosted(s))
-    if catacombs:
+    if maze_floor:
         slots = [dict(unit, livingId=i) for i, unit in enumerate(hero.army or (), 2)]
         spec = spec | {"soldiers": [*slots, *spec["soldiers"]]}
 

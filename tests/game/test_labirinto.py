@@ -95,9 +95,10 @@ async def test_start_luta_portal_e_varredura(tmp_path: Path, monkeypatch: pytest
         assert 4205 not in [p.code for p in await g.idle()]
 
 
+@pytest.mark.parametrize("kind", [mz.CATACOMBS, mz.NECROPOLIS])
 @pytest.mark.parametrize("floor,hero_pos,troop_pos", [(1, 1, 3), (5, 3, 1)])
-async def test_catacombs_uses_deployed_troops(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, floor: int, hero_pos: int, troop_pos: int
+async def test_towers_use_deployed_troops(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: mz.Kind, floor: int, hero_pos: int, troop_pos: int
 ) -> None:
     async with logged_in(tmp_path, novice=READY) as g:
         snap = _snap(g)
@@ -111,8 +112,12 @@ async def test_catacombs_uses_deployed_troops(
             other.army_count = 0
         pawn.army_count, pawn.castle_count, pawn.fight_pos = 100, 200, troop_pos
         await g.server.services.characters.save(snap.leader, *snap.pawns)
-        _set(g, mz.Tower(index=floor, record=60))
-        g.client.send(8296, pb.EnterTowerInfoMsg(campaignId=8001, chooseIndex=0))
+        s = g.server.online.get(g.user_id)
+        assert s is not None
+        if kind == mz.NECROPOLIS:
+            _set(g, mz.Tower(record=100))
+        mz.store(snap, mz.Tower(index=floor, record=floor), s.ctx.clock.now(), kind)
+        g.client.send(8296, pb.EnterTowerInfoMsg(campaignId=kind.campaign, chooseIndex=0))
         await g.idle()
 
         async def win(battle: battle_mod.Battle) -> bool:
@@ -122,7 +127,7 @@ async def test_catacombs_uses_deployed_troops(
             return True
 
         monkeypatch.setattr(battle_mod.Battle, "_fight", win)
-        g.client.send(5125, pb.CampaignReqMsg(paraInt1=(8000 + floor) * 100 + 2, paraBool1=True))
+        g.client.send(5125, pb.CampaignReqMsg(paraInt1=mz.map_of(floor, kind) * 100 + 2, paraBool1=True))
         prep = pb.BattlePrepareMsg.FromString((await g.until(157))[-1].body)
         hero = next(h for h in prep.heros if h.userId == g.user_id)
         troops = [u for u in prep.soldiers if u.side == 1]
