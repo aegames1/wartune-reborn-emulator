@@ -123,7 +123,7 @@ async def test_recruit_notice_five_per_day(tmp_path: Path) -> None:
     async with logged_in(tmp_path, novice=19000) as a:
         got = await _create(a)
         info = _one(got, 164, pb.ConsortiaInfoMsg)
-        assert info.speakTimes == 5 and info.fightPower == _char(a).fighting_capacity
+        assert info.speakTimes == 5 and info.fightPower == rules.leader_stats(_session(a).snapshot, _session(a).ctx.templates, _session(a).ctx.clock.now()).fighting_capacity
         assert info.orderInfo.fightPowerOrder == 1
         b = await _member(a, "bruxa")
         b.client.send(8335, pb.ConditionSpeakMsg(speak="nao pode"))  # membro comum: sem o direito 9
@@ -149,7 +149,7 @@ async def test_guild_war_groups_list_the_guilds_by_power(tmp_path: Path) -> None
         got = await a.idle()
         assert [p.code for p in got if p.code in (4441, 4458)] == [4441, 4458]
         teams, order = _one(got, 4441, pb.GuildGroupListMsg), _one(got, 4458, pb.GuildGroupListMsg)
-        assert [(x.consortiaName, x.fightPower) for x in teams.group] == [("Lobos", _char(a).fighting_capacity)]
+        assert [(x.consortiaName, x.fightPower) for x in teams.group] == [("Lobos", rules.leader_stats(_session(a).snapshot, _session(a).ctx.templates, _session(a).ctx.clock.now()).fighting_capacity)]
         assert not teams.isGuildSize and [x.order for x in order.group] == [1] and order.orderTime
 
 
