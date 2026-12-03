@@ -203,9 +203,6 @@ async def _request(s: GameSession, msg: pb.MarriageOpMsg) -> None:
         if target.id == c.id:
             refuse("self_proposal", "You cannot propose to yourself.")
             return
-        if target.sex == c.sex:
-            refuse("same_sex", "This version requires characters of opposite sexes to marry.")
-            return
         if not _single(mine, now):
             refuse("proposer_not_single", "You are already engaged or married.")
             return
@@ -294,7 +291,7 @@ async def _request(s: GameSession, msg: pb.MarriageOpMsg) -> None:
         out = pb.RecommendListMsg()
         for other in s.ctx.online.sessions():
             o = other.snapshot
-            if o is None or o.character.sex == c.sex or o.character.grades < MIN_GRADE or not _single(o.marriage, now):
+            if o is None or o.character.id == c.id or o.character.grades < MIN_GRADE or not _single(o.marriage, now):
                 continue
             if len(out.girlList) + len(out.boyList) < MATES_MAX:
                 (out.boyList if o.character.sex else out.girlList).append(_mate_player(o.character))
