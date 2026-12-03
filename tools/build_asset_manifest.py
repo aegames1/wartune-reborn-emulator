@@ -73,10 +73,33 @@ class Inventory:
                         add(root + v + suffix + "/2.swf", True)
         if tag == "ItemTempInfo":
             v = token("Avata")
-            if v and v.startswith("/"):
-                for job in range(1, 7):
-                    for root, ext in (("equip", "swf"), ("swf/avatar", "bswf"), ("equip_show", "swf")):
-                        add(f"{root}{v}/{job}.{ext}", True)
+            # GoodsType.EQUIP and GoodsSonType visual slots only.
+            # Sexs: 0=female, 1=male, 2=either. Job: 1..3 or 0=all.
+            slot = a.get("SonType")
+            if a.get("MasterType") == "1" and v and v.startswith("/") and slot in ("101", "103", "104", "109", "110", "111", "112"):
+                sexes = (0, 1) if a.get("Sexs") == "2" else tuple(s for s in (0, 1) if str(s) == a.get("Sexs"))
+                jobs = set(a.get("Job", "").split(","))
+                classes = [j for j in (1, 2, 3) if "0" in jobs or str(j) in jobs]
+                fashion = slot in ("109", "110", "111", "112")
+                if classes:
+                    for sex in sexes:
+                        names = [f"{j}_{sex}" for j in classes] if fashion else [str(sex)]
+                        for name in names:
+                            # HeroLoadDataFactory and ShowAvatar.
+                            add(f"equip{v}/{name}.swf")
+                            if slot in ("103", "110"):
+                                add(f"equip_show{v}/front/{name}.swf")
+                                add(f"equip_show{v}/back/{sex}.swf", fashion)
+                                for suffix in ("up", "down"):
+                                    add(f"swf/avatar{v}{suffix}/{name}.bswf", fashion)
+                            else:
+                                add(f"equip_show{v}/{name}.swf")
+                                add(f"swf/avatar{v}/{name}.bswf", fashion)
+                        if slot == "104":
+                            add(f"equip{v}_cloak/{sex}.swf", True)
+                            add(f"swf/avatar{v}_cloak/{sex}.bswf", True)
+                            for side in ("front", "back"):
+                                add(f"equip_show{v}_cloak/{side}/{sex}.swf", True)
         if tag == "SkillTempInfo":
             n = number("SonType")
             if n and n != "1" and a.get("UseWay") == "1":
@@ -143,9 +166,9 @@ class Inventory:
                     elif file.name.lower() == "avata.xml" and node.tag == "Avata":
                         v = node.get("AvataSource", "")
                         if TOKEN.fullmatch(v) and v.startswith("/"):
-                            for job in range(1, 7):
-                                for root, ext in (("equip", "swf"), ("swf/avatar", "bswf"), ("equip_show", "swf")):
-                                    self.add(f"{root}{v}/{job}.{ext}", source, True)
+                            # This index is a preload hint, not a job/sex mapping.
+                            # Item templates supply the actual variants.
+                            pass
             except ET.ParseError as exc:
                 print(f"XML parse failed: {file}: {exc}")
 
