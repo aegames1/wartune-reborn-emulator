@@ -40,6 +40,7 @@ class Room:
     companion_map: object | None = None
     encounters: Encounters = field(default_factory=Encounters)
     companion_retry_at: dict[int, float] = field(default_factory=dict)
+    returned_from_campaign: set[int] = field(default_factory=set)
     companion_ready_at: float = 0.0
     companion_finalizing: bool = False
     companion_objectives: dict[int, tuple[str, int, tuple[int, int]]] = field(default_factory=dict)
@@ -126,6 +127,7 @@ class Rooms:
         room.seats[room.seats.index(player_id)] = OPEN
         room.ready.discard(player_id)
         room.rewarded.discard(player_id)
+        room.returned_from_campaign.discard(player_id)
         room.companions.pop(player_id, None)
         room.companion_snapshots.pop(player_id, None)
         room.companion_moves.pop(player_id, None)
