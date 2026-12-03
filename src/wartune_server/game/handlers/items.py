@@ -298,6 +298,12 @@ async def use_item(s: GameSession, msg: pb.ItemUseMsg) -> None:
         if not await _gift_roses(s, item, row, msg):
             s.log.info("5006 rose rejected", recipient=msg.friendId, count=msg.count)
         return
+    if item.template_id == 208034 and row.get("SonType") == "322":
+        from .marriage import use_rose_hazel
+
+        if not await use_rose_hazel(s, item, msg.count):
+            s.log.info("Rose Hazel use refused", count=msg.count)
+        return
     n = max(1, min(msg.count, item.count))
     uses = {BOX: _open_box, USE: _use_resource, GEM_BOX: _open_gem_box, BLOOD: _use_blood, EFFECT: _use_effect}
     uses[monsters.FOG_SON_TYPE] = _use_divine_light

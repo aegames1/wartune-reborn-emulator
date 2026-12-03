@@ -108,6 +108,25 @@ async def test_propose_engage_marry_and_divorce(tmp_path: Path) -> None:
         assert len(info.marTime) == 19 and info.speTemplateId == 0  # "YYYY-MM-DD hh:mm:ss" (MarryInfo)
         assert any(p.code == 148 for p in got)  # presentes da cerimônia pelo correio, no voto
 
+        # Rose Hazels support both individual and bulk use, with shared satisfaction.
+        snap = _session(a).snapshot
+        other = _session(b).snapshot
+        assert snap is not None and other is not None
+        assert snap.marriage is not None and other.marriage is not None
+        before = marriage.couple(snap.marriage)["happy"]
+        roses = Item(a.user_id, marriage.ROSE, pos=65, count=12000)
+        snap.items.append(roses)
+        await a.server.services.characters.save(roses)
+        for count, remaining in ((1, 11999), (11999, 0)):
+            a.client.send(5006, pb.ItemUseMsg(pos=65, count=count, bagType=1))
+            info = pb.MarriageMsg.FromString((await a.until(4657))[-1].body)
+            assert info.happy == before + 12000 - remaining
+            mate_info = pb.MarriageMsg.FromString((await b.until(4657))[-1].body)
+            assert mate_info.happy == info.happy
+            assert roses.count == remaining
+        assert roses not in snap.items
+        assert marriage.couple(other.marriage)["happy"] == before + 12000
+
         # Leaving must rebuild Cloud City before switching scenes.
         a.client.send(5025, pb.RoomExitMsg())
         packets = await a.until(4606)

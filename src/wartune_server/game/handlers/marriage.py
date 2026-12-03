@@ -588,6 +588,29 @@ async def add_happy(s: GameSession, points: int, *extra: object) -> None:
     await _announce(s.ctx, *rows)
 
 
+async def use_rose_hazel(s: GameSession, item: Item, count: int) -> bool:
+    """Rose Hazel grants one shared Satisfaction point per item (including bulk use)."""
+    snap = s.snapshot
+    assert snap is not None
+    m = snap.marriage
+    if m is None or m.state != MARRIED:
+        alert(s, "You must be married to use Rose Hazels.")
+        return False
+    mate = await _row(s.ctx, m.mate_id)
+    if (mate is None or mate.state != MARRIED or mate.mate_id != s.player_id
+            or item not in snap.items or item.template_id != ROSE or item.is_locked
+            or item.bag_type != BagType.BAG or not 0 < count <= item.count):
+        return False
+    data = couple(m)
+    data["happy"] += count
+    changed, deleted = rules.take_items(snap, [item], count)
+    m.couple = mate.couple = json.dumps(data)
+    await s.ctx.characters.save(m, mate, *changed, delete=tuple(deleted))
+    send_items(s, changed, deleted)
+    await _announce(s.ctx, m, mate)
+    return True
+
+
 async def upgrade_ring(s: GameSession, msg: pb.MarriageOpMsg) -> None:
     snap = s.snapshot
     assert snap is not None
