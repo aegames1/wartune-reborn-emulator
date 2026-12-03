@@ -348,20 +348,22 @@ async def test_mount_list_train_and_change(tmp_path: Path) -> None:
         got = await g.until(4426)
         got += await g.until(4426)
         # (só turco: online_odul #83-#91) 109, 115, 3, 150, 4476 da atividade 18 com o seu 4426 e o 4426 do treino
-        assert codes(got) == [109, 115, 3, 150, 4476, 4426, 4426]
+        assert codes(got) == [150, 109, 115, 3, 150, 4476, 4426, 4426]
         info = pb.MountInfoMsg.FromString(got[-1].body)
         assert (info.power, info.powerGp, info.mountTotalGp) == (70, 1700, 4100)  # só turco: captura de treino #90
-        assert pb.ArmyArmyMsg.FromString(got[3].body).mountTempId == 1103
+        assert pb.ArmyArmyMsg.FromString(got[4].body).mountTempId == 1103
         g.client.send(8529, pb.MountEditMsg(op=1, propertyType=0, payType=1, param1=1))  # acabou a comida
         g.client.send(8529, pb.MountEditMsg(op=2, param1=2000))  # não possui
         assert await g.idle() == []
         g.client.send(8529, pb.MountEditMsg(op=2, param1=1000))
         assert pb.MountInfoMsg.FromString((await g.until(4426))[-1].body).mountTempId == 1000
+        await g.idle()  # drain the army refresh following mount selection
 
         snap.character.point, snap.character.gift_token = 30, 5  # sem chicote: 35 Balens, vinculados aceitos
         g.client.send(8529, pb.MountEditMsg(op=1, propertyType=0, payType=0, param1=1))
         await g.until(4426)
         assert (snap.character.point, snap.character.gift_token) == (0, 0)
+        await g.idle()  # drain the remaining training updates before Rest
 
         g.client.send(8529, pb.MountEditMsg(op=3, param1=0))  # Rest (MountsFrame)
         army = pb.ArmyArmyMsg.FromString((await g.until(150))[-1].body)
