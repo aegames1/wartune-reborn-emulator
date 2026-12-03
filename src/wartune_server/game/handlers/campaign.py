@@ -784,9 +784,9 @@ async def arrive(s: GameSession, msg: pb.CampaignReqMsg) -> None:
         ):
             await pet_defend.attack(s, camp, node)
         elif node["masterType"] == 61 and node.get("param4") in ("1", "2"):
-            # PetLandDialogFrame expects the runtime nodeId, not campDataId.
+            # CampaignSocketManger.readNodeInfo assigns campDataId to CampaignNode.nodeId.
             _send(s, S_CONFIRM, pb.CampaignConfirmMsg(
-                type=4, mapId=c.map_id, nodeId=node["nodeId"],
+                type=4, mapId=c.map_id, nodeId=camp,
                 title=node["nodeName"], body=node["param3"],
             ))
         elif node["masterType"] == 171:
@@ -2289,8 +2289,8 @@ async def campaign_confirm(s: GameSession, msg: pb.CampaignReqMsg) -> None:
         return
     if c is not None and c.map_id in PET_ISLANDS:
         if snap is not None and msg.paraBool1 and msg.paraInt1 == c.map_id and not c.fighting:
-            # PetLandDialogFrame echoes the runtime node ID from the type-4 frame.
-            node = c.by_runtime(msg.paraInt2)
+            # PetLandDialogFrame echoes CampaignNode.nodeId (campDataId).
+            node = c.node(msg.paraInt2)
             if node is not None and node["campDataId"] == 2000149:
                 await pet_defend.attack(s, node["campDataId"], node)
         return
