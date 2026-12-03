@@ -906,7 +906,8 @@ def _task_done(s: GameSession, task_id: int) -> bool:
     if kind == 19:  # GET_PET
         return bool(snap.pets)
     if kind == 20:  # MOUNT_LEVEL: o nível da tela de montaria (MountInfo.grade = Beast Soul Lvl)
-        return bool(systems.avatars(sy)) and systems.soul_grade(t, sy) >= p1
+        # Stable progress is cumulative training EXP, independent of the avatar inventory.
+        return systems.soul_grade(t, sy) >= p1
     if kind == 21:  # HONOUR_SOLDIER: título Private, a honra (thane.honer = geste) no Para dele
         return c.geste >= num(tpl("AppellInfos", PRIVATE_TITLE), "Para") > 0
     if kind == 22:
