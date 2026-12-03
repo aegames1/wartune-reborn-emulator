@@ -237,7 +237,7 @@ async def challenge(s: GameSession, msg: pb.PlayerChallengeMsg) -> None:
         _cool(s, A.COLOSSEUM)
         return
     arena.challenge_count += 1
-    arena.cool_until = A.cool_until(now, A.COLOSSEUM_COOL)
+    arena.cool_until = A.cool_until(now, 0 if free_cool(s, snap) else A.COLOSSEUM_COOL)
     hero = player_hero(s, A.colosseum_spec([], []), camp=806)  # cartas da arena (systems.CAMP_ARENA)
     if other is not None:
         soldiers: list[dict[str, Any]] = []
@@ -292,7 +292,7 @@ async def _colosseum_over(
         new_theirs = next((r.rank for r in ranks if r.character_id == target), theirs)
         arena.win_streak = arena.win_streak + 1 if won else 0
         # a espera conta do fim (só turco: meydan_okuma #29, 600)
-        arena.cool_until = A.cool_until(now, A.COLOSSEUM_COOL)
+        arena.cool_until = A.cool_until(now, 0 if free_cool(s, snap) else A.COLOSSEUM_COOL)
         gp, world, rested = rules.exp_bonus(
             snap.character, s.ctx.world.settings, A.battle_gp(snap.character.grades, won)
         )
@@ -636,7 +636,7 @@ async def challenge_pet(s: GameSession, msg: pb.PlayerChallengeMsg) -> None:
         name = A.Robot(target, A.PET_ROBOT_GRADE).name
     spec = A.pet_spec(units, theirs)
     arena.pet_count += 1  # o gasto só depois de montar a luta: um erro antes não come a tentativa
-    arena.pet_cool_until = A.cool_until(now, A.PET_COOL)
+    arena.pet_cool_until = A.cool_until(now, 0 if free_cool(s, snap) else A.PET_COOL)
     # atividade "Sylph Arena" (tipo 110): participar conta, ganhando ou não; (só turco: peri_turnuvasi #4-#6) na
     # entrada, com o 4476 e o 4426 entre o 140 e o 157
     counted = ev.count(snap, s.ctx.events, ev.PET_CHALLENGE, now)
@@ -661,7 +661,7 @@ async def _pet_over(s: GameSession, won: bool, target: int, name: str) -> None:
     fairy = A.FAIRY | dict(s.ctx.world.settings.get("fairy_battle") or {})
     delta = int(fairy["win_score"]) if won else -int(fairy["lose_score"])
     arena.pet_score = max(0, arena.pet_score + delta)
-    arena.pet_cool_until = A.cool_until(now, A.PET_COOL)
+    arena.pet_cool_until = A.cool_until(now, 0 if free_cool(s, snap) else A.PET_COOL)
     me, c = snap.character.id, snap.character
     logs = [ChallengeLog(me, A.PETS, now, target, name, True, won, delta)]
     if not A.is_robot(target):  # só o histórico do atacado muda; os pontos dele não (não observado)
