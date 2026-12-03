@@ -171,12 +171,13 @@ def leave_team(s: GameSession) -> None:
 
 
 def login(s: GameSession) -> None:
-    """Login de quem está num time (gravado): o 4624 para ele e para os demais (o detalhe dele volta)."""
+    """Login de quem está num time (gravado): 4622 para ele, 4624 para os demais."""
     team = s.ctx.teams.of(s.player_id)
     if team is None:
         return
     info = _info(s, team)
-    s.send(S_INFO, info)
+    # A fresh Flash client ignores S_INFO until S_CREATE initializes its team model.
+    s.send(S_CREATE, info)
     for pid in team.members:
         other = s.ctx.online.get(pid)
         if other is not None and other is not s:
