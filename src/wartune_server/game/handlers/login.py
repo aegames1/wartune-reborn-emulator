@@ -20,6 +20,7 @@ from ...protocol.messages import wartune_pb2 as pb
 from .. import arena_grupo, buffs, castle, daily, farm, guild, rewards, rules, social, space, timebox, torres
 from .. import battlefield as bf
 from .. import events as ev
+from .. import bag
 from ..bag import expire as expire_items
 from ..builders import login as b
 from ..builders import player as pb_player
@@ -64,12 +65,21 @@ S_CUSTOMER, S_HONOR_DAY, S_KING_TOWER, S_TOKENS = 4392, 4471, 4900, 4725
 TOKEN_TYPES = (1, 2, 3, 4, 5, 12, 9, 22, 14)  # (visto) 215937 #110, nessa ordem (PlayerCurrencyManager: cristal de pet...)
 
 
+# PlayerCurrencyManager masterType -> inventory template used by GoodsItem6.
+PET_CURRENCY_ITEMS = {1: 2100038, 2: 3101011, 3: 3101021, 4: 3101031, 5: 3101041}
+
+
+def pet_currency_amounts(snap: PlayerSnapshot) -> tuple[int, ...]:
+    return tuple(bag.count_of(snap, tid) for tid in PET_CURRENCY_ITEMS.values())
+
+
 def tokens_msg(snap: PlayerSnapshot) -> pb.PlayerTokenInfoMsg:
-    """4725 (PlayerCurrencyManager): Venus Crystal (12) and Beast Souls (14) are persistent balances."""
+    """4725: pet currencies mirror the bag; Venus Crystal and Beast Souls use persistent balances."""
     amount = {
         token: st.value if (st := ev.peek(snap, key)) is not None else 0
         for token, key in ((12, rewards.ETERNAL_KEY), (14, rewards.BEAST_SOUL_KEY))
     }
+    amount.update(zip(PET_CURRENCY_ITEMS, pet_currency_amounts(snap), strict=True))
     tokens = [pb.TokenInfoMsg(masterType=t, amount=amount.get(t, 0), expiredDate=b.NEVER) for t in TOKEN_TYPES]
     return pb.PlayerTokenInfoMsg(tokenInfos=tokens)
 

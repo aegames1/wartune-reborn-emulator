@@ -178,6 +178,7 @@ class GameSession:
         self.pet_defend_nodes: tuple[datetime, bool] | None = None  # (janela, chefe à vista) dos nós 1003
         self.online_since: datetime | None = None  # tempo online ainda não somado (presente online)
         self.box_counting = False  # a caixa por tempo só conta depois do primeiro 5019 (timebox.py)
+        self.pet_currency_sent: tuple[int, ...] | None = None
         self.serven_sent: bytes | None = None  # último 4638 mandado (handlers.events.refresh_serven)
         self.maze_first: dict[str, tuple[int, str]] = {}  # primeiro abate do 4205 por torre (handlers.tower)
         self.maze_order: dict[str, int] = {}  # order do 4205 por torre (Kind.key), calculada ao abrir (handlers.tower)
@@ -198,6 +199,17 @@ class GameSession:
         return self.snapshot.character.id
 
     def send(self, code: int, message: Message | None = None, *, extend2: int = 0, cards: bool = True) -> None:
+        # Send the currency mirror before the bag update: Alice's BAG_FULL listener
+        # reads PlayerCurrencyManager, not the item stacks. Do not change login order.
+        if self.snapshot is not None and code in (115, 4725):
+            from .handlers.login import pet_currency_amounts, tokens_msg
+
+            amounts = pet_currency_amounts(self.snapshot)
+            if code == 4725:
+                self.pet_currency_sent = amounts
+            elif self.pet_currency_sent is not None and amounts != self.pet_currency_sent:
+                self.connection.send_message(4725, tokens_msg(self.snapshot))
+                self.pet_currency_sent = amounts
         if code == S_ARMY and cards and self._own_army(message):
             # (só turco: teknoloji_upgrade, envanterden_item_kusanma, login...: 61 de 83) o 150 do próprio exército
             # vem logo depois do 4902 das cartas. ``cards=False`` nos que o turco manda sem: o 150 logo depois do

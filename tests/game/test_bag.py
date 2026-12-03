@@ -42,3 +42,41 @@ async def test_opening_the_newbie_box_swaps_it_for_its_drop(tmp_path: Path) -> N
 
         g.client.send(5006, pb.ItemUseMsg(pos=0, count=1, bagType=1))  # agora é a Lv.10: nível 5 não abre
         assert await g.idle() == []
+
+
+async def test_pet_currency_mirrors_bag_and_refreshes_before_item_updates(tmp_path: Path) -> None:
+    from wartune_server.game import bag
+    from wartune_server.game.handlers.login import PET_CURRENCY_ITEMS, tokens_msg
+
+    async with logged_in(tmp_path, novice=19000) as g:
+        session = g.server.online.get(g.user_id)
+        assert session is not None and session.snapshot is not None
+        snap = session.snapshot
+        assert session.pet_currency_sent == (0, 0, 0, 0, 0)
+        items = [
+            Item(g.user_id, tid, pos=pos, count=pos + 10)
+            for pos, tid in enumerate(PET_CURRENCY_ITEMS.values())
+        ]
+        extra = Item(g.user_id, 3101021, pos=5, count=7)
+        snap.items.extend([*items, extra])
+        await g.server.services.characters.save(*items, extra)
+
+        def balances(msg: pb.PlayerTokenInfoMsg) -> dict[int, int]:
+            return {t.masterType: t.amount for t in msg.tokenInfos if t.masterType in PET_CURRENCY_ITEMS}
+
+        expected = {1: 10, 2: 11, 3: 19, 4: 13, 5: 14}
+        assert balances(tokens_msg(snap)) == expected
+        session.send(115, bag.moved([*items, extra], g.user_id))
+        got = await g.until(115)
+        assert [p.code for p in got] == [4725, 115]
+        assert balances(pb.PlayerTokenInfoMsg.FromString(got[0].body)) == expected
+
+        changed, gone = bag.take(snap, 3101021, 19)
+        await g.server.services.characters.save(*changed, delete=tuple(gone))
+        session.send(115, bag.moved(changed, g.user_id, empty=gone))
+        got = await g.until(115)
+        assert [p.code for p in got] == [4725, 115]
+        assert balances(pb.PlayerTokenInfoMsg.FromString(got[0].body)) == (expected | {3: 0})
+
+        session.send(115, bag.moved([items[0]], g.user_id))
+        assert [p.code for p in await g.until(115)] == [115]
