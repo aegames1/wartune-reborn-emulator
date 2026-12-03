@@ -538,7 +538,9 @@ async def test_formation_rows_and_comprehend_blessing(tmp_path: Path, monkeypatc
     """A full blessing guarantees the next roll; only accepting an upgrade resets it."""
     from wartune_server.game.handlers import army
 
-    monkeypatch.setattr(army.random, "randrange", lambda _: 9999)
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(army, "random", SimpleNamespace(randrange=lambda _: 9999, choice=army.random.choice))
     async with logged_in(tmp_path, novice=19000) as g:
         snap = snap_of(g)
         g.client.send(8276, pb.ArmyFightPosEditMsg(userId=g.user_id, heroPos=2, pawnPos=3))
@@ -581,8 +583,12 @@ async def test_enlightenment_reroll_preserves_grade_and_uses_current_upgrade_cha
         snap.character.strategy = 5_000_000
 
         # Roll exactly at the grade-3 boundary: 176 is not a lucky upgrade.
-        monkeypatch.setattr(army.random, "randrange", lambda _: 176)
-        monkeypatch.setattr(army.random, "choice", lambda rows: next(r for r in rows if r["MasterType"] == "2"))
+        from types import SimpleNamespace
+
+        monkeypatch.setattr(army, "random", SimpleNamespace(
+            randrange=lambda _: 176,
+            choice=lambda rows: next(r for r in rows if r["MasterType"] == "2"),
+        ))
         g.client.send(8455, pb.ComprehendMsg(templateId=pawn.template_id))
         await g.until(116)
         assert (pawn.comprehend, pawn.bless) == ("113", 3)
