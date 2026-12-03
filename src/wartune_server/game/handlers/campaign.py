@@ -1015,7 +1015,7 @@ def player_hero(
     )
     for name, value in stats.resists.items():  # gemas da guarda de batalha (HeroMsg.fireResi..reduceResi)
         setattr(msg, name, value)
-    msg.skillId.extend(int(x) for x in leader.skill_script.split(",") if x)
+    msg.skillId.extend(int(x) for x in rules.active_script(leader).split(",") if x)
     # Z/X slots are BattlePropItems, not ordinary shortcut skills.
     slots = 2 if leader.grades >= int(rules.config(s.ctx.templates, "CarryTwoRune", "40")) else 1
     learned = {entry.split(":")[0] for entry in leader.runes.split(",") if entry}

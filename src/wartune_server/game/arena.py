@@ -363,7 +363,7 @@ def copy_hero(snap: PlayerSnapshot, templates: GameTemplates, now: datetime) -> 
         hp=stats.live,
         slotAvata=rules.arm_avatar(snap, templates),
         clothAvate=rules.cloth_avatar(snap, templates),
-        skillId=[int(x) for x in leader.skill_script.split(",") if x],
+        skillId=[int(x) for x in rules.active_script(leader).split(",") if x],
         fightCapacity=stats.fighting_capacity,
         attack=stats.total["MagicAttack"] if magic else stats.total["PhyAttack"],
         stats={k: stats.total[k] for k in STATS},  # defesa, crítico e bloqueio reais (battle._stats)
