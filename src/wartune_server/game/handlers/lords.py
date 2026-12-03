@@ -70,4 +70,4 @@ async def leave_or_reward(s: GameSession, _: object) -> None:
 @router.on(8979, 8975, 8976, 8981)
 async def mate_lords(s: GameSession, _: object) -> None:
     """Info, inscrição, sala e inspirar dos Senhores de casal: evento fechado (4799 sem inscrição)."""
-    s.send(S_MATE_MAIN, pb.MateLordsListMsg(isSign=False, isOpen=False, isOver=True, inspirLevel=0))
+    s.send(S_MATE_MAIN, pb.MateLordsListMsg(isSign=False, isOpen=False, isOver=True, inspirLevel=0, openTime="Event unavailable"))
