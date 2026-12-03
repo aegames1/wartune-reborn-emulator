@@ -182,13 +182,15 @@ async def test_skills_second_set_and_reset(tmp_path: Path) -> None:
             assert (msg.templateId, msg.index, msg.type) == (template_id, int(tpl["Index"]), 0)
 
 
-async def test_talent_grade_and_learn(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("job", "seal"), [(1, 100101), (2, 200101), (3, 300101)])
+async def test_talent_grade_and_learn(tmp_path: Path, job: int, seal: int) -> None:
     async with logged_in(tmp_path, novice=19000) as g:
         snap = snap_of(g)
+        snap.character.job = job
         snap.leader.grades = 40  # type: ignore[union-attr]
-        await g.server.services.characters.save(snap.leader)
+        await g.server.services.characters.save(snap.character, snap.leader)
 
-        g.client.send(5185, pb.HeroAddPointReqMsg(skillTempId=100101))  # talento ainda no grau 0
+        g.client.send(5185, pb.HeroAddPointReqMsg(skillTempId=seal, type=1))  # talento ainda no grau 0
         assert await g.idle() == []
         g.client.send(5187, pb.TalentUpGradeMsg())
         got = await g.until(109)
@@ -198,10 +200,15 @@ async def test_talent_grade_and_learn(tmp_path: Path) -> None:
         g.client.send(5187, pb.TalentUpGradeMsg())  # grau 2: 20.000 de ouro
         assert codes(await g.until(4430)) == [4430]
 
-        g.client.send(5185, pb.HeroAddPointReqMsg(skillTempId=100101))
+        other_seal = (job % 3 + 1) * 100000 + 101
+        g.client.send(5185, pb.HeroAddPointReqMsg(skillTempId=other_seal, type=1))
+        g.client.send(5185, pb.HeroAddPointReqMsg(skillTempId=seal, type=0))
+        g.client.send(5185, pb.HeroAddPointReqMsg(skillTempId=seal + 1, type=1))
+        assert await g.idle() == []
+        g.client.send(5185, pb.HeroAddPointReqMsg(skillTempId=seal, type=1))
         got = await g.until(60)
         hero = pb.ArmyArmyMsg.FromString(got[0].body).simpleHeroInfo
-        assert (hero.talentGrade, hero.talentPoint, hero.talentSkill) == (1, 0, "100101")
+        assert (hero.talentGrade, hero.talentPoint, hero.talentSkill) == (1, 0, str(seal))
         assert pb.UpdatedSkillMsg.FromString(got[1].body).type == 1
 
         snap.character.point, snap.character.gift_token = 894, 0
