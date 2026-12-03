@@ -163,6 +163,9 @@ async def attack(s: GameSession, camp: int, node: dict[str, Any]) -> None:
     soldiers, pawn_tpl = outer_city.army_soldiers(snap, s.ctx.templates)
     enemy = npc_hero(
         **ENEMY,
+        # HeroRoleView loads the template resource directly only for type 3.
+        # Keep humanoid Stranger and invasion encounters unchanged.
+        type=3 if ordinary else 2,
         tempId=hero_id,
         nickName=row.get("TemplateName", ""),
         grade=int(row.get("Grades") or 0),
