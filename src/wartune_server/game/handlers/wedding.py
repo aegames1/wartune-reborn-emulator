@@ -293,6 +293,7 @@ async def _oath(s: GameSession, w: Wedding) -> bool:
         row.couple = json.dumps(data)
     await mr._couple(s, mr.MARRIED, reserved)
     await mr.ensure_tree(s.ctx, snap)
+    mr.push_tree(s.ctx, snap.marriage)
     w.state, w.spec = PARTY, reserved
     spec = _spec(s.ctx, w)
     goods = [(int(t), int(n)) for t, n in (p.split(",") for p in str(spec.get("Rewards") or "").split("|") if p)]

@@ -58,7 +58,7 @@ def new(a: Character, b_: Character, templates: GameTemplates, now: datetime) ->
     """Árvore nova do casal; ``A`` é o homem (dedução: 191924 #1249, A "Dray", B "BimboBaggins" de ``sexs`` 0)."""
     if a.sex == 0 and b_.sex != 0:
         a, b_ = b_, a
-    pool = feed_items(templates)
+    pool = feed_items(templates) or [0]
     return {
         "userIdA": a.id, "nickNameA": a.nickname or "", "jobA": a.job,
         "userIdB": b_.id, "nickNameB": b_.nickname or "", "jobB": b_.job,

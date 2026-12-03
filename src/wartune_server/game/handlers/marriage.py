@@ -96,6 +96,7 @@ async def _set(ctx: GameContext, cid: int, mate: int, state: int, now: datetime,
     if m.mate_id != mate or state == MarriageState.ENGAGED:
         m.mate_id, m.since, m.married_at, m.spec_id = mate, now, None, 0
         m.couple = ""
+        m.tree = ""
     if state == MarriageState.MARRIED:
         if m.state != MarriageState.MARRIED:
             m.married_at = now
@@ -400,18 +401,39 @@ async def reserve(s: GameSession, spec_id: int, paid: Character, entry: object) 
 async def ensure_tree(ctx: GameContext, snap: PlayerSnapshot) -> None:
     """Casado sem árvore: copia a do cônjuge ou planta uma nova nas duas linhas (o 4386 é montado sem ``await``)."""
     m = snap.marriage
-    if m is None or m.state != MARRIED or m.tree:
+    if m is None or m.state != MARRIED:
         return
     mate = await _row(ctx, m.mate_id)
-    if mate is not None and mate.tree:
-        m.tree = mate.tree
-        await ctx.characters.save(m)
+    if mate is None or mate.state != MARRIED or mate.mate_id != m.character_id:
+        return
+    ids = {m.character_id, m.mate_id}
+    for candidate in (m.tree, mate.tree):
+        if not candidate:
+            continue
+        try:
+            data = json.loads(candidate)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(data, dict) or {data.get("userIdA"), data.get("userIdB")} != ids:
+            continue
+        if m.tree != candidate or mate.tree != candidate:
+            m.tree = mate.tree = candidate
+            await ctx.characters.save(m, mate)
         return
     other = (await social.characters(ctx, [m.mate_id])).get(m.mate_id)
-    if other is None or mate is None:
+    if other is None:
         return
     m.tree = mate.tree = json.dumps(tree.new(snap.character, other, ctx.templates, ctx.clock.now()))
     await ctx.characters.save(m, mate)
+
+
+def push_tree(ctx: GameContext, m: Marriage | None) -> None:
+    """Publish the initial tree to both clients after their marriage state changes."""
+    if m is None or (shown := tree.view(m, ctx.clock.now())) is None:
+        return
+    for cid in (m.character_id, m.mate_id):
+        if (session := ctx.online.get(cid)) is not None:
+            session.send(S_TREE, shown)
 
 
 async def _store(s: GameSession, t: dict[str, Any], *extra: object, delete: tuple[object, ...] = ()) -> None:
@@ -460,7 +482,7 @@ async def _cultivate(s: GameSession, t: dict[str, Any], now: datetime) -> bool:
         return False
     if t[count] >= _config(s.ctx, "mar_tree_train_count", 10):
         return False
-    bench = [i for i in snap.items if i.bag_type == BagType.STORE and 0 <= i.pos < tree.BENCH]
+    bench = [i for i in snap.items if i.bag_type == BagType.STORE and 0 <= i.pos < tree.BENCH and not i.is_locked]
     fed = [(i, int((s.ctx.templates.get("ItemTempInfos", i.template_id) or {}).get("Feed") or 0)) for i in bench]
     fed = [(i, f) for i, f in fed if f > 0]
     if not fed:
@@ -557,7 +579,11 @@ async def marriage_tree(s: GameSession, msg: pb.MarriageOpMsg) -> None:
     elif msg.opType == TREE_REFRESH:
         ok = await _refresh(s, t, now)
     if not ok:
-        s.log.info("8773 recusado", op=msg.opType)
+        s.log.info("Marriage tree operation refused", op=msg.opType, has_tree=bool(t),
+                   growing=_growing(t, now) if t else False)
+        if t:
+            s.send(S_TREE, tree.msg(t))
+        alert(s, "This marriage tree action is not available right now.")
 
 
 # ---- pontos do casal ---------------------------------------------------------------------------------------------

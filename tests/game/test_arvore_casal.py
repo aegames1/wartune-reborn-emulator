@@ -49,6 +49,12 @@ async def test_marriage_tree_cycle(tmp_path: Path, monkeypatch: pytest.MonkeyPat
         assert ma is not None and mb is not None and ma.state == MarriageState.MARRIED
         assert ma.tree and ma.tree == mb.tree  # a mesma árvore nas duas linhas
 
+        # Recover a missing tree on farm entry without requiring a fresh login.
+        ma.tree = ""
+        a.client.send(15044, pb.FarmOperReqMsg(opType=0, friendId=a.user_id))
+        await a.until(4386)
+        assert ma.tree == mb.tree and ma.tree
+
         info = farm.farm_info(sa.snapshot, clock.now(), sa.ctx.templates, own=True)
         assert (info.marriageTree.userIdA, info.marriageTree.userIdB) == (b.user_id, a.user_id)
         assert info.marriageTree.startTime == "" and info.marriageTree.treeState == tree.NO_PESTS

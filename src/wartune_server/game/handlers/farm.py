@@ -103,6 +103,9 @@ async def farm_operate(s: GameSession, msg: pb.FarmOperReqMsg) -> None:
     if msg.opType == REQ:
         target = snap if msg.friendId in (0, s.player_id) else await _other(s, msg.friendId)
         if target is not None:
+            from .marriage import ensure_tree
+
+            await ensure_tree(s.ctx, target)
             s.send(S_FARM_INFO, b.complete(_info(s, target, now)))
         return
     own = msg.friendId in (0, s.player_id)
