@@ -14,6 +14,17 @@ from wartune_server.game import maze
 from wartune_server.persistence.schema import campaign_contents, world_mines, world_monster_counts, game_settings
 from wartune_server.templates.repository import GameTemplates
 from build_asset_manifest import CDN, safe, Inventory
+
+MAP_ASSET_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".swf", ".bswf", ".atf", ".webp"}
+
+
+def map_asset_path(value):
+    if not isinstance(value, str):
+        return None
+    path = value.replace("\\", "/").lstrip("/")
+    if not safe(path) or "/" not in path or Path(path).suffix.lower() not in MAP_ASSET_EXTENSIONS:
+        return None
+    return path
 import xml.etree.ElementTree as ET
 from gera_masmorras import _amf3
 
@@ -58,8 +69,8 @@ def floor_urls(value):
         seen.add(id(node))
         if isinstance(node, dict):
             url = node.get("url")
-            if isinstance(url, str):
-                yield url
+            if (path := map_asset_path(url)) is not None:
+                yield path
             children = node.values()
         else:
             children = node
@@ -205,7 +216,8 @@ async def main():
     print("Assets:", dict(Counter("present" if r["present"] else "missing" for r in assets)))
     for r in assets:
         if not r["present"]:
-            print("MISSING:", r["path"])
+            print("MISSING:", r["path"], "|", "; ".join(r["sources"][:5]),
+                  f"(+{len(r['sources'])-5} more)" if len(r["sources"]) > 5 else "")
     for problem in problems:
         print("NOTE:", problem)
     print("Manifest:", args.output)
