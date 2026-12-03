@@ -62,6 +62,25 @@ async def test_missao_12_acelerar_fila_de_predio_conta_uma_acao(tmp_path: Path) 
         assert _progress(got) == (111, 1)  # o isComplete só vem no 5014, como nas outras missões
 
 
+async def test_vip_building_auto_cool_counts_acceleration_quest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wartune_server.game.handlers import castle
+
+    monkeypatch.setattr(castle, "free_cool", lambda s, snap: True)
+    async with logged_in(tmp_path, novice=READY) as g:
+        snap = await _set(g, grades=2, gold=1000, point=5)
+        snap.quests.append(Quest(g.user_id, 111, datetime.now(UTC)))
+        g.client.send(8203, pb.BuildingOptionReqMsg(buildingId=_building(snap, 90101)))
+        got = await g.until(112)
+        order = pb.OrderInfoMsg.FromString(next(p for p in got if p.code == 151).body)
+        assert order.remainTime == 0
+        assert _progress(got) == (111, 1)
+        saved = await g.server.services.characters.snapshot(g.user_id)
+        assert (saved.character.gold, saved.character.point) == (800, 5)
+        assert next(o for o in saved.orders if o.order_id == 1).need_time == 0
+
+
 async def test_missao_42_altin_topla_conta_cada_cobranca(tmp_path: Path) -> None:
     """Missão 763 "Collect Levy" (Para1 0): a cobrança de ouro no conselho (8327) avança 1."""
     async with logged_in(tmp_path, novice=READY) as g:
