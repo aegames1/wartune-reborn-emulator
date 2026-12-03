@@ -40,6 +40,11 @@ async def used_maps(settings):
     for kind in maze.KINDS:
         for floor in range(1, int(maze.settings(cfg, kind)["floors"]) + 1):
             add(kind.first_map + floor, kind.key)
+    # These scenes also have dedicated handlers outside campaign_contents.
+    for mid in (1, 2, 3, 4, 5, 100):
+        add(mid, "outer_city.map_allowed / BASE_MAP")
+    add(3001, "vehicles.CAMPAIGN")
+    add(4501, "guildwar.WAR_MAP")
     return used
 
 
@@ -75,7 +80,8 @@ def audit(used, templates, cdn):
                                            present=(cdn / path).is_file()))
         row["sources"].update(sources)
     for mid, sources in sorted(used.items()):
-        row = templates.get("MapInfos", mid, key="Id")
+        lookup = 100 if mid >= 100000 and "world_mines" in sources else mid
+        row = templates.get("MapInfos", lookup, key="Id")
         if row is None:
             problems.append(f"Missing MapInfos row: {mid} ({', '.join(sorted(sources))})")
             continue
