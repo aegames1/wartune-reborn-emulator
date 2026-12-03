@@ -125,9 +125,16 @@ async def _build(s: GameSession, code: int, building: Building | None, target: R
         building = Building(c.id or 0, int(target["TemplateId"]))
         snap.buildings.append(building)
     building.template_id = int(target["TemplateId"])
-    order.begin_at, order.need_time = now, int(target["UpgradeTime"])
+    duration = int(target["UpgradeTime"])
+    auto_cool = duration > 0 and free_cool(s, snap)
+    order.begin_at, order.need_time = now, 0 if auto_cool else duration
     unlocked = cs.unlock(snap, templates, building)
     quests = rules.update_building_quests(snap, templates)
+    # Free VIP acceleration counts just like a manual 5172 building reset.
+    if auto_cool and order.order_type == cs.BUILD:
+        for quest in rules.quest_event(snap, templates, ACCELERATE, cs.BUILD, 1):
+            if quest not in quests:
+                quests.append(quest)
     await s.ctx.characters.save(c, snap.castle, building, order, *unlocked, *quests)
 
     paid = pb.CastleYieldMsg()
@@ -295,7 +302,7 @@ async def gold_impose(s: GameSession, _: object) -> None:
     cs.settle(snap, templates, now)  # antes de somar: a cobrança pode passar do teto
     c.gold += gold
     snap.castle.impose_used, snap.castle.imposed_at = used + 1, now
-    order.begin_at, order.need_time = now, IMPOSE_COOLDOWN
+    order.begin_at, order.need_time = now, 0 if free_cool(s, snap) else IMPOSE_COOLDOWN
     # (visto) tempinfos: 763 = tipo 42, Para1 0, "Collect Levy" no Town Hall; (cliente) case 16 = levyBtn
     quests = rules.quest_event(snap, templates, LEVY, 0, 1)  # cada cobrança conta 1 (dedução)
     await s.ctx.characters.save(c, snap.castle, order, *quests)
