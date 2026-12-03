@@ -217,6 +217,8 @@ def companion_snapshots(
     own_class = rules.job_type(owner.character.job)
     jobs = [j for j in (1, 2, 3) if j != own_class]
     rng.shuffle(jobs)
+    if count > len(jobs):
+        jobs.extend([own_class])
     jobs.extend(rng.choice((1, 2, 3)) for _ in range(max(0, count - len(jobs))))
     names = rng.sample([n for n in NAMES if n != owner.character.nickname], min(count, len(NAMES) - 1))
     result = []
