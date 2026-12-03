@@ -2616,7 +2616,8 @@ def _dungeon_loot(s: GameSession, battle: Battle, camp: int, won: bool) -> _Loot
         for q in rules.quest_event(snap, templates, kind, para1, value):
             if q not in loot.quests:
                 loot.quests.append(q)
-    loot.finished = _map_finished(c, camp) and (run is None or c.map_id == run.maps[-1])
+    # Maze floors have no StageRun; tower.floor_won handles their completion.
+    loot.finished = not mz.is_floor(c.map_id) and _map_finished(c, camp) and (run is None or c.map_id == run.maps[-1])
     if loot.finished:
         end = [
             (rules.CAMPAIGN_CONDITION, cid, 1),

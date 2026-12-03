@@ -174,3 +174,29 @@ async def test_bau_do_chefe(tmp_path: Path) -> None:
         assert pb.TowerInfoMsg.FromString(got[-2].body).itemTempIds == "2050501,2|208009,2"
         assert pb.ChatChannelMsg.FromString(got[-1].body).encodeMsg.startswith("Received")
         assert {i.template_id for i in _snap(g).items if isinstance(i, Item)} >= {2050501, 208009}
+
+
+@pytest.mark.parametrize("kind,floor", [(mz.CATACOMBS, 100), (mz.NECROPOLIS, 30)])
+async def test_final_tower_floor_returns_from_battle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: mz.Kind, floor: int
+) -> None:
+    async with logged_in(tmp_path, novice=READY) as g:
+        s = g.server.online.get(g.user_id)
+        assert s is not None
+        if kind == mz.NECROPOLIS:
+            _set(g, mz.Tower(record=100))
+        mz.store(_snap(g), mz.Tower(index=floor, record=floor), s.ctx.clock.now(), kind)
+        g.client.send(8296, pb.EnterTowerInfoMsg(campaignId=kind.campaign, chooseIndex=0))
+        await g.idle()
+        map_id = mz.map_of(floor, kind)
+        got = await _win(g, map_id * 100 + 2, monkeypatch)
+        report = pb.BattleReportMsg.FromString(next(p.body for p in got if p.code == 4103))
+        assert report.battleResult == 1
+        assert s.campaign is not None and s.campaign.run is None
+        assert s.campaign.ending is None
+        g.client.send(5035, pb.LoginStateMsg(state=4))
+        await g.idle()
+        assert s.campaign is not None and s.campaign.over is None
+        assert s.campaign.node(map_id * 100 + 2)["state"] == 8
+        assert s.campaign.node(map_id * 100 + 4)["state"] == 16
+        assert mz.record(_snap(g), kind) == floor
