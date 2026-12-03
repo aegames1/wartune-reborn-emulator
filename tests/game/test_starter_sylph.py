@@ -4,6 +4,7 @@ from tests.game.harness import logged_in
 from tests.game.test_shop import me
 from wartune_server.domain.models import Item, Quest
 from wartune_server.game import bag, rules
+from wartune_server.game.handlers.campaign import fighting_pet
 from wartune_server.protocol.messages import wartune_pb2 as pb
 
 
@@ -35,6 +36,15 @@ async def test_starter_sylph_quest_and_seal(tmp_path: Path) -> None:
         assert (pet.template_id, pet.quality, pet.grade) == (102101, 1, 1)
         assert pet.id is not None and pet.growth_rate > 0
         assert pet.intel_apti > 0 and pet.change_skills
+        # A level-one active Iris can awaken without first reaching level 55.
+        pet.is_fight = True
+        hero = pb.HeroMsg(grade=50, awake=3000)
+        assert fighting_pet(session, hero) is not None
+        expected = [
+            int(skill) for skill in pet.change_skills.split(",") if skill
+            and (templates.get("SkillTempInfos", int(skill)) or {}).get("UseWay") != "2"
+        ]
+        assert expected and list(hero.changeSkillId) == expected
         g.client.send(5014, pb.QuestFinishedReqMsg(templateId=920))
         await g.idle()
         assert bag.count_of(snap, 3062001) == 0
