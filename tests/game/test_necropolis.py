@@ -140,3 +140,30 @@ async def test_info_manda_o_primeiro_abate(tmp_path: Path) -> None:
         g.client.send(8297, pb.TowerInfoReqMsg(index=1))
         info = pb.TowerInfoMsg.FromString((await g.until(4205))[-1].body)
         assert info.firstHitId == g.user_id and info.firstHitName == _snap(g).character.nickname
+
+
+async def test_final_floor_publishes_unlocked_necropolis(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=READY) as g:
+        s = g.server.online.get(g.user_id)
+        assert s is not None
+        _set(g, mz.Tower(index=100, record=99), mz.CATACOMBS)
+        await s.ctx.characters.save(tw.floor_won(s, 8100, 40000))
+        packets = await g.until(4373)
+        info = pb.TowerListMsg.FromString(packets[-1].body)
+        assert [(x.campaignId, x.maxIndex) for x in info.towerInfo] == [(8001, 100), (8101, 0)]
+        assert mz.record(_snap(g)) == 100
+        assert _tower(g).enters == 0
+        login = await tw.login_list(s)
+        assert [x.campaignId for x in login.towerInfo] == [8001, 8101]
+        g.client.send(8296, pb.EnterTowerInfoMsg(campaignId=8101, chooseIndex=1))
+        await g.until(21)
+        assert _tower(g).index == 1
+
+
+async def test_login_omits_locked_necropolis(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=READY) as g:
+        s = g.server.online.get(g.user_id)
+        assert s is not None
+        _set(g, mz.Tower(record=99), mz.CATACOMBS)
+        login = await tw.login_list(s)
+        assert [x.campaignId for x in login.towerInfo] == [8001]

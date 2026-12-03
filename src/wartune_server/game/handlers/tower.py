@@ -64,7 +64,7 @@ async def login_list(s: GameSession) -> pb.TowerListMsg:
     out = pb.TowerListMsg()
     for kind in mz.KINDS:
         tower = mz.load(snap, s.ctx.clock.now(), kind)
-        if tower.record or tower.index:
+        if tower.record or tower.index or (kind != mz.CATACOMBS and mz.is_open(snap, _cfg(s, kind))):
             await refresh_rank(s, kind)
             out.towerInfo.append(_info(s, tower, kind))
     return out
@@ -223,8 +223,14 @@ def floor_won(s: GameSession, map_id: int, gp: int) -> Any:
     tower = mz.load(snap, now, kind)
     tower.gp += gp
     tower.raise_record(mz.floor_of(map_id), now)
-    s.send(S_TOWER_LIST, pb.TowerListMsg(towerInfo=[_info(s, tower, kind)]))
-    return mz.store(snap, tower, now, kind)
+    state = mz.store(snap, tower, now, kind)
+    infos = [_info(s, tower, kind)]
+    if kind == mz.CATACOMBS and mz.is_open(snap, _cfg(s, mz.NECROPOLIS)):
+        infos.append(_info(s, mz.load(snap, now, mz.NECROPOLIS), mz.NECROPOLIS))
+    s.send(S_TOWER_LIST, pb.TowerListMsg(towerInfo=infos))
+    if tower.index == int(_cfg(s, kind)["floors"]):
+        s.send(S_TOWER_INFO, infos[0])
+    return state
 
 
 async def leave_maze(s: GameSession) -> bool:
