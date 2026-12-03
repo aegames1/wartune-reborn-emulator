@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 CDN = Path("F:/xampp/htdocs/wartune-reborn/cdn")
 CLIENT = Path(__file__).resolve().parents[2] / "wartune_client"
 EXT = r"(?:bswf|swf|png|jpe?g|gif|webp|atf|mp3|ogg|wav|xml|maps|titles|rd|path|txt|sq)"
-ROOT = r"(?:swf|equip|equip_show|icon|images|maps|mapmaterial|sceneIma|skillEffect|ui|vehicle|show_pawn|fish|timestory|dragonic)"
+ROOT = r"(?:swf|equip|equip_show|icon|images|maps|mapmaterial|sceneIma|skillEffect|ui|vehicle|show_pawn|fish|timestory|dragonic|skillname)"
 PATH = re.compile(r"(?<![\w/])/?(" + ROOT + r"/[A-Za-z0-9_./-]+\." + EXT + r")\b", re.I)
 SAFE = re.compile(r"[A-Za-z0-9_./-]+")
 TOKEN = re.compile(r"[A-Za-z0-9_/-]+")
@@ -76,6 +76,10 @@ class Inventory:
                 for job in range(1, 7):
                     for root, ext in (("equip", "swf"), ("swf/avatar", "bswf"), ("equip_show", "swf")):
                         add(f"{root}{v}/{job}.{ext}", True)
+        if tag == "SkillTempInfo":
+            n = number("SonType")
+            if n and n != "1" and a.get("UseWay") == "1":
+                add(f"skillname/{n}.png", True)
         if tag == "PawnTempInfo":
             v = token("Swf")
             if v and "/" not in v:
@@ -121,7 +125,7 @@ class Inventory:
                 self.add(name, source)
         if file.suffix.lower() == ".xml":
             try:
-                for node in ET.fromstring(text):
+                for node in ET.fromstring(text).iter():
                     self.table(node, source)
             except ET.ParseError as exc:
                 print(f"XML parse failed: {file}: {exc}")
@@ -143,6 +147,21 @@ def build(client, cdn, indexes, language):
             p = file.relative_to(cdn).as_posix()
             if re.search(r"\." + EXT + r"$", p, re.I):
                 inv.add(p, "local mirror")
+    # Fill gaps within observed tile bounds; do not guess bounds for unseen maps.
+    tiles = defaultdict(set)
+    for path in inv.entries:
+        match = re.fullmatch(r"mapmaterial/land/(\d+)/tile_(\d+)_(\d+)\.jpg", path, re.I)
+        if match:
+            map_id, x, y = match.groups()
+            tiles[map_id].add((int(x), int(y)))
+    for map_id, coords in tiles.items():
+        xmax, ymax = max(x for x, y in coords), max(y for x, y in coords)
+        if (xmax + 1) * (ymax + 1) > 100000:
+            print(f"Skipping unusually large tile bounds: {map_id}")
+            continue
+        for x in range(min(x for x, y in coords), xmax + 1):
+            for y in range(min(y for x, y in coords), ymax + 1):
+                inv.add(f"mapmaterial/land/{map_id}/tile_{x}_{y}.jpg", "observed tile bounds", True)
     entries = []
     for p, item in sorted(inv.entries.items()):
         item["sources"] = sorted(item["sources"])
