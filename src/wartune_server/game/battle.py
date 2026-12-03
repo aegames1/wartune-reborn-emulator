@@ -258,6 +258,10 @@ class Unit:
     element: str = ""  # coluna de resistência do golpe (mascote: PetType -> PET_ELEMENT); "" = sem elemento
     resists: dict[str, int] = field(default_factory=dict)  # FireResi..DarkResi e ReduceResi (guarda/template)
 
+    true_damage: int = 0
+    rage_per_action: int = 0
+    will_destroyer: int = 0
+
     @property
     def alive(self) -> bool:
         return self.hp > 0
@@ -293,6 +297,9 @@ class PlayerHero:
     once: frozenset[int] = frozenset()
     pet: Mapping[str, Any] | None = None
     on_awake: Callable[[int], None] | None = None
+    true_damage: int = 0
+    rage_per_action: int = 0
+    will_destroyer: int = 0
 
     @property
     def attack(self) -> int:
@@ -531,6 +538,9 @@ class Battle:
                     m.livingId, m.side, m.hp, list(m.skillId), player.default_skill, stats, m.maxHp or m.hp, True, m.sp
                 )
             )
+            units[-1].true_damage = player.true_damage
+            units[-1].rage_per_action = player.rage_per_action
+            units[-1].will_destroyer = player.will_destroyer
             # as gemas da guarda (HeroMsg.fireResi..reduceResi); o ReduceResi do dono vale para o mascote dele
             units[-1].resists = {k: v for k in RESIST_KEYS if (v := getattr(m, k[0].lower() + k[1:]))}
             reduce = units[-1].resists.get("ReduceResi", 0)
@@ -655,6 +665,9 @@ class Battle:
         self._player_msg = msg
         self.player = Unit(msg.livingId, PLAYER_SIDE, msg.hp, list(msg.skillId), hero.default_skill,
                            {k: int(hero.stats.get(k, 0)) for k in STATS}, msg.maxHp or msg.hp, True, msg.sp)
+        self.player.true_damage = hero.true_damage
+        self.player.rage_per_action = hero.rage_per_action
+        self.player.will_destroyer = hero.will_destroyer
         self.player.resists = {k: v for k in RESIST_KEYS if (v := getattr(msg, k[0].lower() + k[1:]))}
         self.units.append(self.player)
         self._hero_skills = list(self.player.skills)
@@ -1239,15 +1252,16 @@ class Battle:
         value = value * (100 + taken_pct) / 100 + taken_flat
         value *= (100 + self._improve) / 100 * spread * resist_factor(unit, target, f)
         crit_pct, crit_flat = self._mods(unit, {CRIT})
-        crit = row.get("SonType") == "208" or (
+        value *= (100 + unit.will_destroyer) / 100
+        crit = not unit.will_destroyer and (row.get("SonType") == "208" or (
             self.rng.random() < 1 - f["crit_base"] ** unit.stats["ForceHit"] + (crit_pct + crit_flat) / 100
-        )
+        ))
         if crit:
             value *= f["crit_damage"] + self._mods(unit, {CRIT_DAMAGE})[0] / 100
         block = self.rng.random() < 1 - f["block_base"] ** target.stats["Parry"]
         if block:
             value *= f["block_damage"]
-        return max(1, int(value / hits)), crit, block
+        return max(1, int(value / hits)) + unit.true_damage, crit, block
 
     def _act(self, unit: Unit, skill: int) -> int:
         """Executa e manda o 153; devolve a duração da animação em quadros."""
@@ -1261,6 +1275,10 @@ class Battle:
                 if buff.active and buff.kind == RAGE_COST:
                     buff.turn, buff.see, buff.way = 0, 2, ON_ACTION
         unit.sp += cost
+        if unit.rage_per_action:
+            bonus = min(unit.rage_per_action, max(0, 100 - unit.sp))
+            unit.sp += bonus
+            cost += bonus  # packet reports the actual net rage change
         unit.turn += 1
         if unit.is_player and skill in self._once:
             self._once.discard(skill)

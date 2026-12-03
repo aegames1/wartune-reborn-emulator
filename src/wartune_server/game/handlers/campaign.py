@@ -1043,6 +1043,9 @@ def player_hero(
     def on_awake(value: int) -> None:
         leader.awake = value  # vai para o banco com o herói (o fim da luta grava a vida dele)
 
+    true_damage, rage_per_action = rules.equipment_combat_bonuses(
+        snap, s.ctx.templates, now, pvp=bool(spec.get("pvp"))
+    )
     return PlayerHero(
         msg,
         total,
@@ -1051,6 +1054,9 @@ def player_hero(
         army=tuple(army),
         pet=pet,
         on_awake=on_awake,
+        true_damage=true_damage,
+        rage_per_action=rage_per_action,
+        will_destroyer=rules.will_destroyer_percent(snap, s.ctx.templates),
     )
 
 

@@ -182,6 +182,82 @@ def avatar(snap: PlayerSnapshot, templates: GameTemplates, son_type: str) -> str
     )
 
 
+def equipment_set_skills(snap: PlayerSnapshot, templates: GameTemplates, now: datetime) -> list[int]:
+    """Unlocked set skills, counting normal and legendary versions as the same slot."""
+    leader = snap.leader
+    if leader is None:
+        return []
+    ids = {
+        item.template_id for item in snap.items
+        if item.bag_type in (BagType.HERO, BagType.HONOR)
+        and item.object_id == leader.id and not item.expired(now)
+    }
+    skills = []
+    for row in templates.rows("SuiteTempInfos"):
+        count = sum(
+            any(int(row.get(key) or 0) in ids for key in (f"Template{i}", f"Template{i}s"))
+            for i in range(1, 9)
+        )
+        for i in range(1, count + 1):
+            if skill := int(row.get(f"Property{i}") or 0):
+                skills.append(skill)
+    return skills
+
+
+def equipment_combat_bonuses(
+    snap: PlayerSnapshot, templates: GameTemplates, now: datetime, *, pvp: bool = False
+) -> tuple[int, int]:
+    """Flat damage per hit and rage per action from unlocked passive set buffers."""
+    damage, rage = 0, 0
+    seen: set[int] = set()
+    for skill in equipment_set_skills(snap, templates, now):
+        row = templates.get("SkillTempInfos", skill) or {}
+        if row.get("UseWay") != "2" or (row.get("ProperType") == "1" and not pvp):
+            continue
+        for raw in filter(None, row.get("BufferIds", "").split(",")):
+            bid = int(raw)
+            if bid in seen:
+                continue
+            seen.add(bid)
+            buf = templates.get("SkillBufferTempInfos", bid, key="Id") or {}
+            value = int(buf.get("AttackValue") or 0)
+            name = buf.get("BufferName", "").casefold()
+            kind = buf.get("AttackType")
+            if kind == "23":
+                continue
+            if kind in {"20", "40"} or "damage dealt" in name:
+                damage += max(0, value)
+            elif (kind == "6" and buf.get("AttackWay") == "1") or (
+                "rage" in name and "action" in name
+            ):
+                rage += max(0, value)
+    return damage, rage
+
+
+def will_destroyer_percent(snap: PlayerSnapshot, templates: GameTemplates) -> int:
+    """Special astrals refer directly to a buffer, whose tooltip value scales with grade."""
+    result = 0
+    for star in snap.stars:
+        if star.bag_type != StarBag.EQUIP:
+            continue
+        row = templates.get("starTempInfos", star.template_id) or {}
+        raw = row.get("DefaultSkill") or ""
+        if not raw.isdigit():
+            continue
+        buf = templates.get("SkillBufferTempInfos", int(raw), key="Id") or {}
+        name = " ".join((row.get("TemplateName", ""), row.get("Description", ""),
+                         buf.get("BufferName", ""))).casefold()
+        if not ("will destroyer" in name or "disable crit" in name or "禁暴" in name
+                or "意志摧毁" in name or "意志摧毀" in name):
+            continue
+        field = re.search(r"\{(\w+)\}", buf.get("BufferName", ""))
+        value = abs(int(buf.get(field.group(1)) or 0)) if field else abs(int(buf.get("ValuePercent") or 0))
+        if not value:
+            value = abs(int(buf.get("AttackValue") or 0))
+        result = max(result, value * star.grade)
+    return result
+
+
 def minimum_rage(snap: PlayerSnapshot, templates: GameTemplates, now: datetime, *, pvp: bool = False) -> int:
     """Starting-rage floor from equipped fashion and unlocked equipment set bonuses.
 
@@ -208,15 +284,7 @@ def minimum_rage(snap: PlayerSnapshot, templates: GameTemplates, now: datetime, 
         if skill:
             skills.append(skill)
 
-    ids = {item.template_id for item in equipped}
-    for row in templates.rows("SuiteTempInfos"):
-        count = sum(
-            any(int(row.get(key) or 0) in ids for key in (f"Template{i}", f"Template{i}s"))
-            for i in range(1, 9)
-        )
-        for i in range(1, count + 1):
-            if skill := int(row.get(f"Property{i}") or 0):
-                skills.append(skill)
+    skills.extend(equipment_set_skills(snap, templates, now))
 
     rage = 0
     seen: set[int] = set()
