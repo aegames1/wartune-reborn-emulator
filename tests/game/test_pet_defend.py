@@ -167,6 +167,11 @@ async def test_ordinary_sylph_fights_and_respawns_outside_invasion(
             g.client.send(5125, pb.CampaignReqMsg(paraInt1=camp))
             prepare = pb.BattlePrepareMsg.FromString((await g.until(157))[-1].body)
             assert prepare.battleType == 6
+            assert session.battle is not None
+            [enemy] = session.battle.spec["heroes"]
+            assert enemy["tempId"] == 75102
+            assert enemy["type"] == 3
+            assert enemy["res"] == real(session.ctx.templates, "GameHeroTemp", 75102).get("ResPath", "")
             got = await g.fight(prepare)
             got += await g.idle()
             assert any(p.code == 4103 and pb.BattleReportMsg.FromString(p.body).battleResult == 1 for p in got)
