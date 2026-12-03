@@ -186,16 +186,37 @@ async def _request(s: GameSession, msg: pb.MarriageOpMsg) -> None:
     if op == PROPOSE:
         other = s.ctx.online.get(msg.property1)  # o pedido é feito em time de 2: o alvo está online
         target = other.snapshot.character if other is not None and other.snapshot else None
-        ok = target is not None and target.id != c.id and target.sex != c.sex and _single(mine, now)
-        ok = ok and c.grades >= MIN_GRADE and target is not None and target.grades >= MIN_GRADE
-        if not ok or other is None or other.snapshot is None:
-            s.log.info("pedido de casamento recusado", alvo=msg.property1)
+        def refuse(reason: str, message: str) -> None:
+            s.log.info(
+                "Marriage proposal refused", target=msg.property1, reason=reason,
+                proposer_level=c.grades, target_level=target.grades if target is not None else None,
+                proposer_sex=c.sex, target_sex=target.sex if target is not None else None,
+            )
+            alert(s, message)
+
+        if other is None:
+            refuse("target_offline", "The other character must be online.")
+            return
+        if other.snapshot is None or target is None:
+            refuse("target_not_loaded", "The other character has not finished logging in.")
+            return
+        if target.id == c.id:
+            refuse("self_proposal", "You cannot propose to yourself.")
+            return
+        if target.sex == c.sex:
+            refuse("same_sex", "This version requires characters of opposite sexes to marry.")
+            return
+        if not _single(mine, now):
+            refuse("proposer_not_single", "You are already engaged or married.")
+            return
+        if c.grades < MIN_GRADE or target.grades < MIN_GRADE:
+            refuse("minimum_level", f"Both characters must be at least level {MIN_GRADE} to get engaged.")
             return
         if not _single(other.snapshot.marriage, now):
-            alert(s, NOT_SINGLE)
+            refuse("target_not_single", "The other character is already engaged or married.")
             return
         if not _rings(s):
-            alert(s, NO_RING)
+            refuse("missing_ring", NO_RING)
             return
         text = msg.property3[:TEXT_MAX]
         _proposals.setdefault(msg.property1, {})[s.player_id] = (text, now)
