@@ -26,8 +26,18 @@ async def test_collection_quest_drops_match_encounter_types(database: Database) 
     data = campaigns[1107]
     for key in ("127202", "127203"):
         assert sum(u["side"] == 2 and u["tempId"] == 2143 for u in data["battles"][key]["soldiers"]) == 1
-    assert sources(1202, 2100019) == {"131304": 1}
-    assert sources(1203, 2100020) == {"133204": 1, "134204": 1}
-    assert sources(1204, 2100021) == {"135204": 1}
+    # Revival trophies follow the named final bosses, not obsolete generated IDs.
+    for cid, item, hero in ((1202, 2100019, 1161), (1203, 2100020, 1171), (1204, 2100021, 1181)):
+        data = campaigns[cid]
+        expected = {}
+        for stage in data["stages"]:
+            (boss,) = [
+                str(n["campDataId"]) for n in data["maps"][str(stage[-1])]["nodes"]
+                if n["masterType"] == 41
+                and any(u["side"] == 2 and u["tempId"] == hero
+                        for u in data["battles"].get(str(n["campDataId"]), {}).get("heroes", []))
+            ]
+            expected[boss] = 1
+        assert sources(cid, item) == expected
     # Genuine boss trophies remain with their original bosses.
     assert sources(1106, 2100012) == {"125203": 1, "126203": 1}
