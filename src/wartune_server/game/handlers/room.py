@@ -472,6 +472,31 @@ async def invite(s: GameSession, msg: pb.RoomReqMsg) -> None:
     s.send(S_ALERT, pb.ChatChannelMsg(channel=7, encodeMsg="Invitation sent."))
 
 
+def exit_player_room(s: GameSession) -> bool:
+    """Handle explicit room exits, including a campaign map still owned by the room."""
+    room = s.ctx.rooms.of(s.player_id)
+    if room is None:
+        return False
+    from .campaign import exit_to_city
+
+    # A master leaving dissolves the room, so every real member still on
+    # its map needs the campaign exit sequence, not just RoomExitRspMsg.
+    affected = room.members if room.master == s.player_id else [s.player_id]
+    active = [
+        other for pid in affected
+        if (other := s.ctx.online.get(pid)) is not None
+        and room.type == PVE and other.campaign is not None
+        and other.campaign.dungeon and other.campaign.run is not None
+    ]
+    leave_room(s)
+    for other in active:
+        if other.battle is not None:
+            other.battle.cancel()
+            other.battle = None
+        exit_to_city(other)
+    return True
+
+
 @router.on(5120)
 async def exit_room(s: GameSession, _: pb.RoomExitMsg) -> None:
     from .. import space
@@ -480,7 +505,7 @@ async def exit_room(s: GameSession, _: pb.RoomExitMsg) -> None:
     if leave_boss(s):
         space.enter(s)
         return
-    leave_room(s)
+    exit_player_room(s)
 
 
 @router.on(9504)
