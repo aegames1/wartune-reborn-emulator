@@ -90,6 +90,13 @@ async def test_carta_temporaria_soma_dias_e_vence(tmp_path: Path) -> None:
         assert (snap.systems.mount_template, owned(got)) == (0, {})
 
 
+def test_mount_training_blessing_rolls_independently(monkeypatch) -> None:
+    rolls = iter([10, 9, 99, 0])
+    monkeypatch.setattr(systems.random, "randrange", lambda n: next(rolls))
+    assert systems.mount_training_exp(4) == 120
+    assert systems.mount_training_exp(0) == 0
+
+
 def test_beast_soul_da_as_montarias_do_nivel() -> None:
     """Tabela 19: nível 2 com 13000 de EXP total dá a 1006 (``ActiveObject``)."""
     templates = GameTemplates(
