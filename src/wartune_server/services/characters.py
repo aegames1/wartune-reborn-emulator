@@ -266,6 +266,31 @@ class CharacterService:
             wild_boxes,
         )
 
+    async def gm_set_level(self, character_id: int, server_id: int, level: int) -> None:
+        """Raise (or repair) a GM-edited level using the leader's actual progression."""
+        from ..game import castle, rules
+
+        floors = {1: 0, **dict(rules.grade_steps(self._templates))}
+        if level not in floors:
+            raise ValidationError("nível inválido")
+        snap = await self.snapshot(character_id)
+        c, leader = snap.character, snap.leader
+        if c.server_id != server_id or not c.active or leader is None:
+            raise ValidationError("personagem inativo ou de outro servidor")
+        if level < leader.grades:
+            raise ValidationError("reduzir o nível do herói não é suportado")
+        # A legacy portal edit may have changed only character.grades. Base growth
+        # belongs to the leader's actual level, not that potentially stale value.
+        c.grades = leader.grades
+        total = max(c.total_gp, floors[level]) if level == max(
+            (g for g, floor in floors.items() if floor <= c.total_gp), default=1
+        ) else floors[level]
+        rules.add_gp(snap, self._templates, total - c.total_gp)
+        if c.grades != level or leader.grades != level:
+            raise ValidationError("não foi possível sincronizar o nível")
+        changed = castle.ensure(snap, self._templates, self._clock.now())
+        await self.save(c, leader, *snap.pawns, *changed)
+
     async def gm_grant_item(
         self, character_id: int, server_id: int, template_id: int, count: int, bound: bool, gm: str
     ) -> list[Mail]:
