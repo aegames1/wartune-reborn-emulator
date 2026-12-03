@@ -221,7 +221,7 @@ def companion_snapshots(
     names = rng.sample([n for n in NAMES if n != owner.character.nickname], min(count, len(NAMES) - 1))
     result = []
     for index, (job_type, name) in enumerate(zip(jobs, names)):
-        job = Job(job_type + rng.choice((0, 3)))
+        job = Job(job_type + rng.choice((3, 3)))
         snap = generate_character(
             templates, owner.server, now, grade=owner.character.grades, job=job,
             name=name, seed=f"{seed}:{index}", quality=rng.uniform(0.72, 0.95),
