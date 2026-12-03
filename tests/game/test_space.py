@@ -248,3 +248,32 @@ async def test_sky_city_login_preserves_fashion_and_visibility(tmp_path: Path, m
             space.refresh_look(session)
             [look] = [pb.HeroEquUpdatedMsg.FromString(x) for x in _of(await b.idle(), 149)]
             check_appearance(look, hidden)
+
+
+async def test_atoll_gate_round_trip(tmp_path: Path) -> None:
+    from wartune_server.game.handlers.space import enter_pet_island
+
+    async with logged_in(tmp_path, novice=33000) as g:
+        session = g.server.online.get(g.user_id)
+        assert session is not None and session.snapshot is not None
+        session.snapshot.character.grades = 50
+        enter_pet_island(session, 20001)
+        await g.idle()
+        for gate, target, pos, hero in (
+            (2000102, 20002, (40, 148), 75104),
+            (2000202, 20003, (96, 176), 75101),
+            (2000341, 20004, (34, 172), 75103),
+            (2000401, 20003, (141, 24), 75101),
+            (2000301, 20002, (162, 15), 75104),
+            (2000201, 20001, (150, 11), 75102),
+        ):
+            g.client.send(5125, pb.CampaignReqMsg(paraInt1=gate))
+            got = await g.idle()
+            assert pb.RoomCreatedMsg.FromString(_of(got, 125)[0]).room.campaignId == target
+            assert session.campaign is not None
+            assert (session.campaign.map_id, session.campaign.pos) == (target, pos)
+            assert any(n["masterType"] == 91 and n["heroTempId"] == hero
+                       for n in session.campaign.nodes.values())
+            g.client.send(5035, pb.LoginStateMsg(state=4))
+            got = await g.idle()
+            assert _of(got, 127)
