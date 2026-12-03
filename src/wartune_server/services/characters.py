@@ -15,6 +15,7 @@ from ..domain.models import (
     Arena,
     ArenaRank,
     Building,
+    BagType,
     Castle,
     ChallengeLog,
     Character,
@@ -26,6 +27,10 @@ from ..domain.models import (
     FashionBook,
     Hero,
     Job,
+    ItemLog,
+    Mail,
+    MailAnnex,
+    MailType,
     MysteryShop,
     PlayerSnapshot,
     PlayerSystems,
@@ -260,6 +265,55 @@ class CharacterService:
             wild_lands,
             wild_boxes,
         )
+
+    async def gm_grant_item(
+        self, character_id: int, server_id: int, template_id: int, count: int, bound: bool, gm: str
+    ) -> list[Mail]:
+        """Create valid item stacks in system mail, atomically with the GM audit records."""
+        from ..game import bag
+
+        row = self._templates.get("ItemTempInfos", template_id)
+        if template_id <= 0 or row is None or not 1 <= count <= 100_000:
+            raise ValidationError("item ou quantidade inválida")
+        top = bag.max_count(self._templates, template_id)
+        if (count + top - 1) // top > 500:
+            raise ValidationError("máximo de 500 pilhas por envio")
+        snap = await self.snapshot(character_id)
+        if snap.character.server_id != server_id or not snap.character.active:
+            raise ValidationError("personagem inativo ou de outro servidor")
+        now = self._clock.now()
+        name = row.get("TemplateName", str(template_id))
+        mails: list[Mail] = []
+
+        async def insert(uow: UnitOfWork) -> None:
+            remaining = count
+            while remaining:
+                mail = Mail(
+                    character_id, now, "GM Item Grant", "Items granted by a game administrator.",
+                    mail_type=MailType.SYSTEM, send_type=2,
+                )
+                await uow.save(mail)
+                await uow.flush()
+                mails.append(mail)
+                subtotal = 0
+                for slot in range(1, 6):
+                    if not remaining:
+                        break
+                    n = min(top, remaining)
+                    item = bag.new_item(snap, self._templates, template_id, n, binds=bound)
+                    item.bag_type = BagType.MAIL
+                    await uow.save(item)
+                    await uow.flush()
+                    await uow.save(MailAnnex(mail.id or 0, slot, template_id, n, item_id=item.id or 0))
+                    remaining -= n
+                    subtotal += n
+                await uow.save(ItemLog(
+                    character_id, template_id, subtotal, "gm_grant",
+                    f"gm:{gm};mail:{mail.id};bound:{int(bound)};{name}", now,
+                ))
+
+        await self.write(insert)
+        return mails
 
     async def read[T](self, query: Callable[[UnitOfWork], Awaitable[T]]) -> T:
         """Consulta avulsa numa transação só de leitura (outros jogadores, correio, busca)."""
