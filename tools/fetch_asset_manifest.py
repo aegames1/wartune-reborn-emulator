@@ -17,6 +17,7 @@ import urllib.request
 from build_asset_manifest import CDN, safe
 
 OFFICIAL = "http://res135-bmclas-sq.7road.net/"
+FALLBACKS = ("http://res134-bmclas-sq.7road.net/", "http://cdn-sqhw.7road.net/", "http://res114lortr.creaction-network.com:8080/")
 # This CDN returns 403 for nonexistent objects as well as 404.
 UNAVAILABLE = {"HTTP 403", "HTTP 404"}
 
@@ -73,6 +74,8 @@ def main():
     parser.add_argument("--manifest", type=Path, default=Path("asset_manifest.json"))
     parser.add_argument("--cdn", type=Path, default=CDN)
     parser.add_argument("--base", default=OFFICIAL)
+    parser.add_argument("--fallback", action="append", default=[], help="Additional CDN URL; repeat to set an explicit fallback list")
+    parser.add_argument("--no-fallback", action="store_true", help="Use only --base")
     parser.add_argument("--download", action="store_true")
     parser.add_argument("--include-candidates", action="store_true")
     parser.add_argument("--prefix", default="")
@@ -88,15 +91,17 @@ def main():
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     if manifest.get("schema") != 1:
         parser.error("Unsupported manifest schema")
-    if urllib.parse.urlsplit(args.base).scheme not in ("http", "https"):
-        parser.error("CDN base must be HTTP or HTTPS")
+    bases = list(dict.fromkeys(b.rstrip("/") + "/" for b in [args.base, *([] if args.no_fallback else (args.fallback or FALLBACKS))]))
+    if any(urllib.parse.urlsplit(b).scheme not in ("http", "https") or not urllib.parse.urlsplit(b).hostname for b in bases):
+        parser.error("CDN bases must be HTTP or HTTPS URLs")
+    print("CDN priority: " + ", ".join(bases))
     previous_unavailable = set()
     if args.report.exists() and not args.retry_unavailable:
         for line in args.report.read_text(encoding="utf-8").splitlines():
             try:
                 row = json.loads(line)
-                if row.get("base") == args.base and row.get("status") in UNAVAILABLE:
-                    previous_unavailable.add(row["path"])
+                if row.get("base") and row.get("status") in UNAVAILABLE:
+                    previous_unavailable.add((row["base"].rstrip("/") + "/", row["path"]))
             except (ValueError, KeyError):
                 continue
     pending = []
@@ -104,7 +109,7 @@ def main():
         path = entry["path"]
         if not path.startswith(args.prefix) or (entry["candidate"] and not args.include_candidates):
             continue
-        if not target_for(args.cdn, path).exists() and path not in previous_unavailable:
+        if not target_for(args.cdn, path).exists() and any((b, path) not in previous_unavailable for b in bases):
             pending.append(path)
     pending = sorted(set(pending))
     print(f"Missing eligible paths: {len(pending)}; cached 403/404s: {len(previous_unavailable)}")
@@ -116,23 +121,41 @@ def main():
         print("Dry run: no network requests. Use --download to fetch.")
         return
     counts = Counter()
-    consecutive_errors = 0
+    errors = Counter()
+    disabled = set()
+    outcomes = Counter()
     with args.report.open("a", encoding="utf-8") as report:
         for path in pending:
-            status = fetch(args.base, args.cdn, path)
-            counts[status] += 1
-            print(f"{status}: {path}", flush=True)
-            report.write(json.dumps({"base": args.base, "path": path, "status": status}) + "\n")
-            report.flush()
-            if status in ("HTTP 429", "HTTP 503"):
-                print("CDN unavailable or throttling requests; stopping.")
+            if len(disabled) == len(bases):
+                print("All CDNs temporarily unavailable; stopping.")
                 break
-            consecutive_errors = consecutive_errors + 1 if status.startswith("error:") else 0
-            if consecutive_errors >= 5:
-                print("Repeated network or filesystem failures; stopping.")
-                break
-            time.sleep(args.delay)
-    print(dict(counts))
+            success = False
+            for base in bases:
+                if base in disabled or (base, path) in previous_unavailable:
+                    continue
+                status = fetch(base, args.cdn, path)
+                counts[status] += 1
+                print(f"{status}: {path} [{base}]", flush=True)
+                report.write(json.dumps({"base": base, "path": path, "status": status}) + "\n")
+                report.flush()
+                if status in UNAVAILABLE:
+                    previous_unavailable.add((base, path))
+                errors[base] = errors[base] + 1 if status.startswith("error:") else 0
+                if status in ("HTTP 429", "HTTP 503") or errors[base] >= 5:
+                    disabled.add(base)
+                    print(f"Pausing CDN for this run: {base}", flush=True)
+                time.sleep(args.delay)
+                if status in ("downloaded", "present"):
+                    success = True
+                    break
+            if success:
+                outcomes["resolved"] += 1
+            elif all((b, path) in previous_unavailable for b in bases):
+                outcomes["unavailable on all CDNs"] += 1
+            else:
+                outcomes["unresolved; retry later"] += 1
+    print("Requests:", dict(counts))
+    print("Assets:", dict(outcomes))
 
 
 if __name__ == "__main__":
