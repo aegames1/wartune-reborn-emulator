@@ -30,27 +30,22 @@ async def test_active_skill_tree_in_combat(tmp_path: Path) -> None:
             assert copied["skillId"] == expected
 
 
-async def test_active_talent_in_combat(tmp_path: Path) -> None:
+async def test_holy_seal_combat_unlock(tmp_path: Path) -> None:
+    from wartune_server.game import rules
+
     async with logged_in(tmp_path, novice=30001) as g:
         session = g.server.online.get(g.user_id)
         assert session is not None and session.snapshot is not None
         snap = session.snapshot
         leader = snap.leader
         assert leader is not None
-        templates = session.ctx.templates
-        active = next(r for r in templates.find("SkillTempInfos", MasterType="10")
-                      if r.get("UseWay") != "2")
-        passive = next(r for r in templates.find("SkillTempInfos", MasterType="10")
-                       if r.get("UseWay") == "2")
-        active_id, passive_id = int(active["TemplateId"]), int(passive["TemplateId"])
-        leader.talent_script = f"{active_id},{passive_id},"
+        seal = rules.HOLY_SEAL_SKILLS[rules.job_type(snap.character.job)]
         spec = {"player": {"livingId": 1, "pos": 6}}
-        for index in (0, 1):
-            leader.skill_index = index
-            leader.active_second = True
-            hero = player_hero(session, spec)
-            assert active_id in hero.msg.skillId
-            assert passive_id not in hero.msg.skillId
-            copied = arena.copy_hero(snap, templates, session.ctx.clock.now())
-            assert active_id in copied["skillId"]
-            assert passive_id not in copied["skillId"]
+        for grade in (49, 50):
+            leader.grades = grade
+            for index in (0, 1):
+                leader.skill_index = index
+                hero = player_hero(session, spec)
+                copied = arena.copy_hero(snap, session.ctx.templates, session.ctx.clock.now())
+                assert (seal in hero.msg.skillId) == (grade >= 50)
+                assert (seal in copied["skillId"]) == (grade >= 50)
