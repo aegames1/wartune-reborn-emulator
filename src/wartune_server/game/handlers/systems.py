@@ -61,6 +61,11 @@ PAY_BIND = 0
 MOUNT_PROPERTY = {0: 0, 2: 1, 5: 2, 1: 3}  # força, inteligência, físico (Stamina), agilidade (Armor)
 
 
+def mount_training_exp(count: int) -> int:
+    """Each training attempt has a 10% chance of granting five times the normal EXP."""
+    return FOOD_GP * (count + 4 * sum(random.randrange(100) < 10 for _ in range(count)))
+
+
 def mount_gps(sy: PlayerSystems) -> list[int]:
     return [int(x) for x in sy.mount_gp.split(",")]
 
@@ -404,7 +409,7 @@ async def mount_edit(s: GameSession, msg: pb.MountEditMsg) -> None:
         s.log.info("8529 recusado: sem chicote nem diamantes", pedido=str(msg))
         return
     changed, deleted = rules.take_items(snap, food, whips) if whips else ([], [])
-    gps[idx] = min(cap, gps[idx] + n * FOOD_GP)
+    gps[idx] = min(cap, gps[idx] + mount_training_exp(n))
     sy.mount_gp = ",".join(map(str, gps))
     new_mount = soul_mounts(templates, sy, s.ctx.clock.now())
     quests = rules.quest_event(snap, templates, QUEST_MOUNT_TRAIN, 0, 1)  # uma ação de treino, qualquer atributo
