@@ -261,13 +261,25 @@ def _id(row: Row) -> int:
     return int(row["TemplateId"])
 
 
-def special_pick(templates: GameTemplates, master_type: str, grade: int, exact: bool = False) -> Row | None:
-    """Sorteio ponderado (TakeRandom) entre as especialidades do tipo de tropa até ``grade`` (só dele com ``exact``)."""
+def special_pick(templates: GameTemplates, master_type: str, saved: Row, guaranteed: bool = False) -> Row | None:
+    """Reroll at the current grade, or upgrade the current stat by one grade.
+
+    TakeRandom is the chance to upgrade FROM this grade, in basis points
+    (1294 = 12.94% at grade 1, 4 = 0.04% at grade 9).
+    """
+    grade = int(saved["Grades"])
+    upgrade = grade < MAX_SPECIAL_GRADE and (
+        guaranteed or random.randrange(10_000) < int(saved["TakeRandom"])
+    )
     rows = templates.find("SpecialTempInfos", PawnMasterType=master_type)
-    pool = [r for r in rows if (int(r["Grades"]) == grade if exact else int(r["Grades"]) <= grade)]
-    if not pool:
-        return None
-    return random.choices(pool, weights=[int(r["TakeRandom"]) or 1 for r in pool])[0]
+    # Default HP and ordinary HP templates can represent the same specialty.
+    # Deduplicate by stat, not template ID.
+    pool = {}
+    for row in rows:
+        if int(row["Grades"]) == grade + int(upgrade):
+            if not upgrade or row["MasterType"] == saved["MasterType"]:
+                pool[row["MasterType"]] = row
+    return random.choice(list(pool.values())) if pool else None
 
 
 @router.on(8455)
@@ -283,19 +295,29 @@ async def comprehend(s: GameSession, msg: pb.ComprehendMsg) -> None:
         return
     pawn, tpl = found
     saved = templates.get("SpecialTempInfos", int(pawn.specials)) if pawn.specials else None
-    grade = int(saved["Grades"]) if saved else 1
+    if saved is None:
+        rows = templates.find("SpecialTempInfos", PawnMasterType=tpl["MasterType"])
+        saved = min(rows, key=_id, default=None)
+    if saved is None:
+        return
+    grade = int(saved["Grades"])
+    pending = templates.get("SpecialTempInfos", int(pawn.comprehend)) if pawn.comprehend else None
+    if pending is not None and int(pending["Grades"]) > grade:
+        # Original Flash client also blocks rerolling a pending upgrade.
+        s.log.info("8455 recusado: especialidade superior pendente", pedido=str(msg))
+        return
     bless = next(templates.find("UpGradeTempInfos", Types=SPECIAL_BLESS, Grades=grade), None)
-    # helpContent: "a new specialty is generated, while also providing a chance to receive a higher level specialty":
-    # o sorteio comum vai até um grau acima, pelo TakeRandom; TODO(inventado) que a chance é só o peso do template
-    full = bless is not None and pawn.bless + 1 >= int(bless["Data"]) and grade < MAX_SPECIAL_GRADE
-    top = min(grade + 1, MAX_SPECIAL_GRADE)
-    pick = special_pick(templates, tpl["MasterType"], top, exact=full)
+    limit = int(bless["Data"]) if bless is not None else 0
+    full = limit > 0 and pawn.bless >= limit
+    pick = special_pick(templates, tpl["MasterType"], saved, guaranteed=full)
     if pick is None:
         s.log.info("8455 recusado: sem especialidade", pedido=str(msg))
         return
     snap.character.strategy -= COMPREHEND_COST
     pawn.comprehend = pick["TemplateId"]
-    pawn.bless = 0 if full else pawn.bless + 1
+    if not pawn.specials:
+        pawn.specials = saved["TemplateId"]
+    pawn.bless = min(pawn.bless + 1, limit) if grade < MAX_SPECIAL_GRADE and limit > 0 else 0
     keep(snap, pawn)
     quests = rules.quest_event(snap, templates, COMPREHEND, 0, 1)
     await s.ctx.characters.save(snap.character, pawn, *quests)
@@ -319,6 +341,18 @@ async def save_special(s: GameSession, msg: pb.ComprehendMsg) -> None:
     def grade(special: str) -> int:
         return int((templates.get("SpecialTempInfos", int(special)) or {}).get("Grades", 0)) if special else 0
 
+    current = templates.get("SpecialTempInfos", int(pawn.specials)) if pawn.specials else None
+    pending = templates.get("SpecialTempInfos", int(pawn.comprehend))
+    if pending is None or (current is not None and pending["PawnMasterType"] != current["PawnMasterType"]):
+        return
+    if grade(pawn.comprehend) < grade(pawn.specials):
+        # Normalize legacy pending downgrades to the current grade.
+        replacement = next((row for row in templates.find(
+            "SpecialTempInfos", PawnMasterType=pending["PawnMasterType"]
+        ) if row["MasterType"] == pending["MasterType"] and int(row["Grades"]) == grade(pawn.specials)), None)
+        if replacement is None:
+            return
+        pawn.comprehend = replacement["TemplateId"]
     if grade(pawn.comprehend) > grade(pawn.specials):
         pawn.bless = 0
     pawn.specials, pawn.comprehend = pawn.comprehend, ""
