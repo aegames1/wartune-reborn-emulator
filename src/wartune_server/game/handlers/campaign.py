@@ -775,8 +775,24 @@ async def arrive(s: GameSession, msg: pb.CampaignReqMsg) -> None:
         await _dungeon_arrive(s, camp, node)
         return
     if c.map_id in PET_ISLANDS:
-        if node["masterType"] == pet_defend.RIOT:
+        if node["masterType"] == pet_defend.RIOT or (
+            node["masterType"] == pet_defend.WILD and node["heroTempId"] in pet_defend.ESSENCES
+        ):
             await pet_defend.attack(s, camp, node)
+        elif node["masterType"] == 171:
+            from ...content import pet_island
+            from .space import enter_pet_island
+
+            floor = str(node.get("param4", ""))
+            target = 20000 + int(floor) if floor.isdecimal() else 0
+            if (
+                target in PET_ISLANDS and str(target) in pet_island()["maps"]
+                and s.snapshot is not None and s.snapshot.character.grades >= 50
+                and s.battle is None
+            ):
+                enter_pet_island(s, target)
+            else:
+                s.log.info("sylph atoll: gate unavailable", destino=target)
         return
     if camp in ARRIVE_PLOT:
         if camp not in c.talked:  # o cliente repete o 5125 enquanto anda sobre o nó
