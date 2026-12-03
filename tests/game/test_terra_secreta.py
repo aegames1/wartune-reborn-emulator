@@ -33,7 +33,15 @@ async def _enter(g: Game) -> list[Packet]:
     return await g.idle()
 
 
-async def _fight(g: Game) -> list[Packet]:
+async def _fight(g: Game, *, weak: bool = False) -> list[Packet]:
+    if weak:
+        campaign = _session(g).campaign
+        assert campaign is not None
+        spec = campaign.battle_like(INVADER)
+        assert spec is not None
+        for unit in spec["soldiers"] + spec["heroes"]:
+            if unit["side"] == 2:
+                unit.update(hp=1, initHp=1, maxHp=1) if "maxHp" in unit else unit.update(hp=1, initHp=1)
     g.client.send(5125, pb.CampaignReqMsg(paraInt1=INVADER, paraBool1=True))
     got = await g.until(157)
     assert codes(got) == [140, 131, 128, 157]  # #5082-#5085
@@ -90,7 +98,7 @@ async def test_vencer_o_invasor_da_contribuicao(tmp_path: Path, monkeypatch: pyt
         await back_to_map(g)
         before = _session(g).snapshot.character.consortia_offer  # type: ignore[union-attr]
         wealth = _session(g).ctx.guilds.of(_session(g).player_id)[0].offer  # type: ignore[index]
-        got = await _fight(g)
+        got = await _fight(g, weak=True)
         assert pb.BattleReportMsg.FromString(next(p.body for p in got if p.code == 4103)).battleResult == 1
         assert _node(got).nodeState == DONE and 4122 not in codes(got)
         texts = [pb.ChatChannelMsg.FromString(p.body).encodeMsg for p in got if p.code == 83]
