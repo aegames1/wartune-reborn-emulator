@@ -90,7 +90,8 @@ class Game:
 
 @asynccontextmanager
 async def logged_in(
-    tmp_path: Path, novice: int, job_icon: int = 6, clock: Clock | None = None, timezone: str = "UTC"
+    tmp_path: Path, novice: int, job_icon: int = 6, clock: Clock | None = None, timezone: str = "UTC",
+    gm_secret: str | None = None,
 ) -> AsyncIterator[Game]:
     """Servidor no ar e a conta "maga" logada. ``game.join("outro")`` loga mais um jogador."""
     settings = Settings(
@@ -99,6 +100,7 @@ async def logged_in(
         log_dir=tmp_path / "logs",
         skip_tutorial=False,
         game_timezone=timezone,
+        gm_secret=gm_secret,
         events_file=EVENTS,
         _env_file=None,  # type: ignore[call-arg]
     )

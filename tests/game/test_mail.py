@@ -3,6 +3,7 @@ import zlib
 from pathlib import Path
 
 from tests.game.harness import Game, logged_in
+from wartune_server.domain.models import BagType, ItemLog
 from wartune_server.game.mail import send_system_mail
 from wartune_server.game.session import GameSession
 from wartune_server.protocol.messages import wartune_pb2 as pb
@@ -84,3 +85,42 @@ async def test_mail_after_connected_session_ttl(tmp_path: Path) -> None:
         await a.until(148)
         assert f'Id="{mail.id}"' in await _inbox(a, mailId=str(mail.id))
         assert f'Id="{mail.id}"' in await _inbox(a)
+
+
+async def test_gm_item_grant_auth_binding_and_pickup(tmp_path: Path) -> None:
+    async with logged_in(tmp_path, novice=19000, gm_secret="test-gm") as a:
+        s = _session(a)
+        assert s.snapshot is not None
+        await a.idle()
+        path = "/gm/grant-item"
+        form = {
+            "character_id": str(a.user_id), "template_id": str(SMALL_BUGLE),
+            "count": "1", "bound": "0", "gm": "tester",
+        }
+        headers = {"X-GM-Secret": "test-gm"}
+        denied = await a.http.post(path, data=form)
+        assert denied.status == 403
+        invalid = await a.http.post(path, data=form | {"template_id": "-100"}, headers=headers)
+        assert invalid.status == 400
+        assert "GM Item Grant" not in await _inbox(a)
+
+        response = await a.http.post(path, data=form, headers=headers)
+        assert response.status == 200
+        mail_id = (await response.json())["mail_ids"][0]
+        notice = pb.MailMsg.FromString((await a.until(148))[-1].body)
+        assert notice.mailId == mail_id
+        assert f'Id="{mail_id}"' in await _inbox(a)
+        logs = await s.ctx.characters.read(lambda uow: uow.by_character(ItemLog, a.user_id))
+        assert any(
+            row.action == "gm_grant" and row.count == 1 and "gm:tester;" in row.ref for row in logs
+        )
+        a.client.send(5022, pb.MailMsg(mailsIdArray=[mail_id], position=[0]))
+        rsp = pb.MailPickupRspMsg.FromString((await a.until(114))[-1].body)
+        assert [r.result for r in rsp.pickupResult] == [True]
+        assert any(
+            i.template_id == SMALL_BUGLE and not i.is_binds and i.bag_type == BagType.BAG
+            for i in s.snapshot.items
+        )
+        a.client.send(5022, pb.MailMsg(mailsIdArray=[mail_id], position=[0]))
+        rsp = pb.MailPickupRspMsg.FromString((await a.until(114))[-1].body)
+        assert [r.result for r in rsp.pickupResult] == [False]
