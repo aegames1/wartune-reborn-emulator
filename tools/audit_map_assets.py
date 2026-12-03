@@ -200,6 +200,8 @@ async def main():
     p.add_argument("--templates", type=Path)
     p.add_argument("--database-url")
     p.add_argument("--include-catalog", action="store_true", help="Also audit explicit active catalog asset paths")
+    p.add_argument("--map", type=int, action="append", help="Audit only these implemented map IDs; repeat as needed")
+    p.add_argument("--atoll", action="store_true", help="Audit all implemented Sylph Atoll floors")
     args = p.parse_args()
     if not args.cdn.is_dir():
         p.error("CDN directory does not exist")
@@ -208,6 +210,14 @@ async def main():
         settings.database_url = args.database_url
     templates = await GameTemplates.load(args.templates or settings.templates_file)
     used = await used_maps(settings)
+    if args.map or args.atoll:
+        requested = set(args.map or [])
+        if args.atoll:
+            requested.update(int(mid) for mid in pet_island()["maps"])
+        unknown = requested - used.keys()
+        if unknown:
+            p.error(f"Map IDs not implemented: {sorted(unknown)}")
+        used = {mid: used[mid] for mid in sorted(requested)}
     assets, problems, unique = audit(used, templates, args.cdn)
     if args.include_catalog:
         assets = merge_assets(assets, catalog_assets(templates, args.cdn))
