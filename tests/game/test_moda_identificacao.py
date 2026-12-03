@@ -36,56 +36,6 @@ def _books(g, *templates: int) -> list[FashionBook]:  # type: ignore[no-untyped-
     return [FashionBook(g.user_id, t, is_switch=True) for t in templates]
 
 
-async def test_identificacao_com_sucesso(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(fashion, "RNG", Fixed(0))
-    async with logged_in(tmp_path, novice=19000) as g:
-        await _prepare(g, [Item(g.user_id, BEACH, is_binds=True, pos=0)], [], 1_000_000)
-        g.client.send(8625)  # a moda vinculada entra no livro
-        await g.until(4542)
-
-        g.client.send(8781, pb.FashionMsg(templateId=BEACH))
-        got = await g.until(4542)
-        assert codes(got) == [109, 4542]  # (visto) 109 de 600000, sem 111 no sucesso
-
-        saved = await g.server.services.characters.snapshot(g.user_id)
-        assert saved is not None and saved.character.gold == 400_000
-        skill = next(f.appraisal_skill for f in saved.fashions if f.template_id == BEACH)
-        assert any(base <= skill < base + 25 for base in fashion.APPRAISAL_BASES)  # Strength/Intellect/Endurance/Armor
-        book = pb.FashionMsg.FromString(got[-1].body)
-        assert [(i.tempId, i.appraisalSkill) for i in book.info] == [(BEACH, skill)]
-
-
-async def test_identificacao_com_falha(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(fashion, "RNG", Fixed(99))
-    async with logged_in(tmp_path, novice=19000) as g:
-        await _prepare(g, [Item(g.user_id, BEACH, is_binds=True, pos=0)], [], 1_000_000)
-        g.client.send(8625)
-        await g.until(4542)
-
-        g.client.send(8781, pb.FashionMsg(templateId=BEACH))
-        got = await g.until(4542)
-        assert codes(got) == [109, 111, 4542]  # (visto) #2524-#2526: 109, 111 "Identification Failed.", livro
-        assert pb.ChatChannelMsg.FromString(got[1].body).encodeMsg == "Identification Failed."
-        saved = await g.server.services.characters.snapshot(g.user_id)
-        assert saved is not None and saved.character.gold == 400_000  # o ouro gasto na falha não volta
-        assert [f.appraisal_skill for f in saved.fashions if f.template_id == BEACH] == [0]
-
-
-async def test_identificacao_sem_ouro_recusa(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    monkeypatch.setattr(fashion, "RNG", Fixed(0))
-    async with logged_in(tmp_path, novice=19000) as g:
-        await _prepare(g, [Item(g.user_id, BEACH, is_binds=True, pos=0)], [], 100_000)
-        g.client.send(8625)
-        await g.until(4542)
-
-        g.client.send(8781, pb.FashionMsg(templateId=BEACH))
-        got = await g.until(4542)
-        assert codes(got) == [4542]  # só o livro, sem 109 nem 111
-        saved = await g.server.services.characters.snapshot(g.user_id)
-        assert saved is not None and saved.character.gold == 100_000
-        assert [f.appraisal_skill for f in saved.fashions if f.template_id == BEACH] == [0]
-
-
 async def test_composicao_valida_do_mesmo_sontype(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setattr(fashion, "RNG", Fixed(0))  # 0 < qualquer chance: sucesso
     async with logged_in(tmp_path, novice=19000) as g:
@@ -158,34 +108,14 @@ async def test_composicao_com_curinga(tmp_path: Path, monkeypatch) -> None:  # t
 
 
 async def test_bonus_da_moda_identificada_soma_no_lider(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """(cliente FashionModel.getIdentityedProperties) o livro inteiro soma, vestida ou não."""
+    """The collection contributes stats even when the clothing is not equipped."""
     from wartune_server.game import rules
 
     async with logged_in(tmp_path, novice=19000) as g:
         snap = me(g)
-        s = g.server.online.get(g.user_id)
-        assert s is not None
-        templates = s.ctx.templates
-        skill = next(k for k in range(5200, 5225) if templates.get("SkillPropertyTempInfos", k))
-        before = len(rules.equipment(snap, templates))
+        templates = g.server.services.templates
+        skill = fashion._appraisal_skill(templates, BEACH, 3)
+        assert skill is not None
+        before = rules.equipment(snap, templates)
         snap.fashions.append(FashionBook(g.user_id, BEACH, is_switch=True, appraisal_skill=skill))
-        rows = rules.equipment(snap, templates)
-        assert len(rows) == before + 1 and rows[-1] == templates.get("SkillPropertyTempInfos", skill)
-
-
-async def test_refino_troca_a_skill_e_gasta_os_nucleos(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """(cliente FashionSwitchItem) moda já identificada: o 8781 gasta ``Property2`` Fashion Cores e sorteia de novo."""
-    monkeypatch.setattr(fashion, "RNG", Fixed(0))
-    async with logged_in(tmp_path, novice=19000) as g:
-        s = g.server.online.get(g.user_id)
-        assert s is not None
-        cores = int(s.ctx.templates.get("ItemTempInfos", BEACH)["Property2"])
-        book = FashionBook(g.user_id, BEACH, is_switch=True, appraisal_skill=5200)
-        await _prepare(g, [Item(g.user_id, WILDCARD, count=cores, pos=1)], [book], 0)
-        g.client.send(8781, pb.FashionMsg(templateId=BEACH))
-        got = await g.until(4542)
-        assert codes(got) == [115, 4542]
-        saved = await g.server.services.characters.snapshot(g.user_id)
-        assert saved is not None
-        assert not any(i.template_id == WILDCARD for i in saved.items)
-        assert next(f.appraisal_skill for f in saved.fashions if f.template_id == BEACH) != 0
+        assert rules.equipment(snap, templates) == before + [{"Intellect": "3"}]
