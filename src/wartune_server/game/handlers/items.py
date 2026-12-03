@@ -709,23 +709,55 @@ async def _use_blood(s: GameSession, item: Item, row: Row, n: int) -> bool:
 async def _use_mount_card(s: GameSession, item: Item, row: Row, _: int) -> bool:
     """Carta de montaria (SonType 218, ``MountsManager.sendUseGoods``): ``Property1`` = montaria, ``Property2`` =
     dias (-1 = permanente), ``Property3`` = Beast Soul Lvl pedido ("Requires Beast Soul Lvl {0}"). Uma por uso; a
-    temporária soma dias, a que já é permanente recusa."""
+    temporária soma dias; a permanente repetida pode virar Beast Souls (mount_card_resolve_*)."""
     from .systems import grant_mount, send_avatars, soul_grade  # systems importa hero, que vem antes deste módulo
 
     snap = s.snapshot
     assert snap is not None
     sy, mount = rules.systems(snap), int(row.get("Property1") or 0)
-    if s.ctx.templates.get("MountTempInfos", mount) is None or int(row.get("Property3") or 0) > soul_grade(
-        s.ctx.templates, sy
-    ):
+    templates, now = s.ctx.templates, s.ctx.clock.now()
+    tpl = templates.get("MountTempInfos", mount)
+    if tpl is None or int(row.get("Property3") or 0) > soul_grade(templates, sy):
         return False
-    if not grant_mount(sy, mount, int(row.get("Property2") or 0), s.ctx.clock.now()):
-        return False
+    days = int(row.get("Property2") or 0)
+    if not grant_mount(sy, mount, days, now):
+        # PlayerBagCellClickMediator / GoodsItemMenu: only recyclable permanent cards.
+        if days != -1 or int(row.get("Refresh") or 0) == -1:
+            return False
+        return await _recycle_mount_card(s, item, tpl, now)
     changed, gone = _consume(snap, item, 1)
     await s.ctx.characters.save(sy, *changed, delete=tuple(gone))
 
     _send_items(s, changed, gone)
     send_avatars(s)
+    return True
+
+
+async def _recycle_mount_card(s: GameSession, item: Item, mount: Row, now: datetime) -> bool:
+    """Duplicate permanent mount card -> token 14 (Beast Souls), not an inventory item."""
+    from .login import S_TOKENS, tokens_msg
+
+    snap = s.snapshot
+    assert snap is not None
+    templates = s.ctx.templates
+
+    def config(name: str) -> int:
+        row = templates.get("ConfigInfos", name, key="ConfigName")
+        return int(row["ConfigValue"]) if row else 0
+
+    if config("mount_card_resolve_to_item") != rewards.BEAST_SOUL:
+        return False
+    amount = int(mount.get("Power") or 0) * config("mount_card_resolve_multiple")
+    if amount <= 0:
+        return False
+    state = ev.state(snap, rewards.BEAST_SOUL_KEY, now)
+    state.value += amount
+    state.updated_at = now
+    changed, gone = _consume(snap, item, 1)
+    await s.ctx.characters.save(state, *changed, delete=tuple(gone))
+    _send_items(s, changed, gone)
+    s.send(S_TOKENS, tokens_msg(snap))
+    alert(s, f"Received:Beast Souls x{amount}")
     return True
 
 

@@ -61,13 +61,15 @@ S_CASTLE_PAWNS = 100
 S_PROSPERITY, S_RECOVER, S_TOWER_LIST, S_QUESTIONNAIRE = 4438, 4912, 4373, 4428
 S_NOTICES, S_DAY_ACTION, S_SWITCH = 4251, 4393, 4422
 S_CUSTOMER, S_HONOR_DAY, S_KING_TOWER, S_TOKENS = 4392, 4471, 4900, 4725
-TOKEN_TYPES = (1, 2, 3, 4, 5, 12, 9, 22)  # (visto) 215937 #110, nessa ordem (PlayerCurrencyManager: cristal de pet...)
+TOKEN_TYPES = (1, 2, 3, 4, 5, 12, 9, 22, 14)  # (visto) 215937 #110, nessa ordem (PlayerCurrencyManager: cristal de pet...)
 
 
 def tokens_msg(snap: PlayerSnapshot) -> pb.PlayerTokenInfoMsg:
-    """4725 (``PlayerCurrencyManager``): só o Venus Crystal (12) tem saldo aqui; os outros vão zerados (visto)."""
-    st = ev.peek(snap, rewards.ETERNAL_KEY)
-    amount = {12: st.value if st is not None else 0}
+    """4725 (PlayerCurrencyManager): Venus Crystal (12) and Beast Souls (14) are persistent balances."""
+    amount = {
+        token: st.value if (st := ev.peek(snap, key)) is not None else 0
+        for token, key in ((12, rewards.ETERNAL_KEY), (14, rewards.BEAST_SOUL_KEY))
+    }
     tokens = [pb.TokenInfoMsg(masterType=t, amount=amount.get(t, 0), expiredDate=b.NEVER) for t in TOKEN_TYPES]
     return pb.PlayerTokenInfoMsg(tokenInfos=tokens)
 

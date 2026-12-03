@@ -270,3 +270,60 @@ async def test_contribution_badge_manda_42_antes_do_aviso(tmp_path: Path) -> Non
         assert codes(got) == [115, 42, 111, 3]  # (visto) 183522 #15178-#15185
         assert pb.ChatChannelMsg.FromString(got[2].body).encodeMsg == "Received:Guild Contribution x1350"
         assert snap.character.consortia_offer == offer + 1350
+
+
+async def test_duplicate_mount_card_recycles_into_persistent_beast_souls(tmp_path: Path) -> None:
+    from wartune_server.game import events, rewards
+    from wartune_server.game.handlers.login import tokens_msg
+
+    async with logged_in(tmp_path, novice=45000) as g:
+        snap = me(g)
+        snap.character.grades = 40
+        sy = rules.systems(snap)
+        card_id = 2180010  # White Alpaca, permanent, +10 per attribute
+        card = Item(g.user_id, card_id, pos=30)
+        duplicate = Item(g.user_id, card_id, pos=31)
+        snap.items.extend([card, duplicate])
+        await g.server.services.characters.save(snap.character, sy, card, duplicate)
+
+        g.client.send(5006, pb.ItemUseMsg(pos=30, count=1, bagType=1))
+        await g.until(4427)
+        assert card not in snap.items and "1007" in sy.mount_avatars.split(",")
+        assert events.peek(snap, rewards.BEAST_SOUL_KEY) is None
+        before = (sy.mount_avatars, sy.mount_expiry, sy.mount_since, sy.mount_template)
+
+        g.client.send(5006, pb.ItemUseMsg(pos=31, count=1, bagType=1))
+        got = await g.until(111)
+        assert codes(got) == [115, 4725, 111]
+        tokens = pb.PlayerTokenInfoMsg.FromString(got[1].body)
+        assert next(t.amount for t in tokens.tokenInfos if t.masterType == 14) == 40
+        assert duplicate not in snap.items
+        assert (sy.mount_avatars, sy.mount_expiry, sy.mount_since, sy.mount_template) == before
+
+        g.client.send(5006, pb.ItemUseMsg(pos=31, count=1, bagType=1))
+        assert await g.idle() == []
+        assert next(t.amount for t in tokens_msg(snap).tokenInfos if t.masterType == 14) == 40
+        again = await g.connect()
+        assert next(t.amount for t in tokens_msg(me(again)).tokenInfos if t.masterType == 14) == 40
+
+
+async def test_duplicate_mount_card_recycling_rejects_protected_and_timed_cards(tmp_path: Path) -> None:
+    from wartune_server.game import events, rewards
+    from wartune_server.game.handlers.items import _use_mount_card
+    from wartune_server.game.handlers.systems import grant_mount
+
+    async with logged_in(tmp_path, novice=45000) as g:
+        snap = me(g)
+        session = g.server.online.get(g.user_id)
+        assert session is not None
+        sy = rules.systems(snap)
+        now = session.ctx.clock.now()
+        assert grant_mount(sy, 1007, -1, now)
+        card = Item(g.user_id, 2180010, pos=30)
+        snap.items.append(card)
+        row = session.ctx.templates.get("ItemTempInfos", card.template_id)
+        assert row is not None
+        assert not await _use_mount_card(session, card, dict(row, Refresh="-1"), 1)
+        assert not await _use_mount_card(session, card, dict(row, Property2="7"), 1)
+        assert card in snap.items and card.count == 1
+        assert events.peek(snap, rewards.BEAST_SOUL_KEY) is None

@@ -26,6 +26,8 @@ AMETHYST, AMETHYST_KEY = -200, "mine_score"
 # Venus Crystal (``eternalCrystal``, 4725 masterType 12, loja 20 ``payType`` 16 pelo ``Score``): event_state.
 # Ganha-se na Venus Battle (``MatelordsFrame``, entre servidores, fechada aqui)
 ETERNAL_KEY = "eternal_crystal"
+# ConfigInfos.mount_card_resolve_to_item and CurrencyType.MOUNT_COIN (4725 masterType 14).
+BEAST_SOUL, BEAST_SOUL_KEY = -3000, "beast_souls"
 
 
 def add_amethyst(snap: PlayerSnapshot, count: int, now: datetime) -> EventState:
