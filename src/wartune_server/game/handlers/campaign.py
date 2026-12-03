@@ -2287,6 +2287,13 @@ async def campaign_confirm(s: GameSession, msg: pb.CampaignReqMsg) -> None:
 
         await field_confirm(s, msg)
         return
+    if c is not None and c.map_id in PET_ISLANDS:
+        if snap is not None and msg.paraBool1 and msg.paraInt1 == c.map_id and not c.fighting:
+            # PetLandDialogFrame echoes the runtime node ID from the type-4 frame.
+            node = c.by_runtime(msg.paraInt2)
+            if node is not None and node["campDataId"] == 2000149:
+                await pet_defend.attack(s, node["campDataId"], node)
+        return
     if c is None or snap is None or not c.dungeon or not msg.paraBool1 or c.fighting:
         return
     camp = msg.paraInt2
