@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
+import zlib
 
 CDN = Path("F:/xampp/htdocs/wartune-reborn/cdn")
 CLIENT = Path(__file__).resolve().parents[2] / "wartune_client"
@@ -112,6 +113,12 @@ class Inventory:
 
     def scan(self, file, source, language):
         raw = file.read_bytes()
+        # Wartune ships some XML indexes as zlib streams, regardless of suffix.
+        if file.name.lower() in ("avata.xml", "resource.xml", "resouececheck.sq"):
+            try:
+                raw = zlib.decompress(raw)
+            except zlib.error:
+                pass
         # Binary checksum indexes are reported rather than silently treated as text.
         if b"\x00" in raw[:4096] and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):
             print(f"Unparsed binary index: {file}")
@@ -123,10 +130,22 @@ class Inventory:
                 self.add(f"ui/{language}/swf/{name}.swf", source)
             for name in re.findall(r'getProjectSourcePath\(\s*"([A-Za-z0-9_.-]+)"\s*\)', text):
                 self.add(name, source)
-        if file.suffix.lower() == ".xml":
+        if file.suffix.lower() in (".xml", ".sq"):
             try:
                 for node in ET.fromstring(text).iter():
                     self.table(node, source)
+                    if file.name.lower() == "resouececheck.sq" and node.tag == "Item":
+                        path = node.get("name", "").replace("\\", "/")
+                        digest = node.get("md5", "")
+                        if safe(path) and re.fullmatch(r"[0-9a-fA-F]{32}", digest):
+                            self.add(path, source)
+                            self.entries[path].setdefault("original_md5", digest.lower())
+                    elif file.name.lower() == "avata.xml" and node.tag == "Avata":
+                        v = node.get("AvataSource", "")
+                        if TOKEN.fullmatch(v) and v.startswith("/"):
+                            for job in range(1, 7):
+                                for root, ext in (("equip", "swf"), ("swf/avatar", "bswf"), ("equip_show", "swf")):
+                                    self.add(f"{root}{v}/{job}.{ext}", source, True)
             except ET.ParseError as exc:
                 print(f"XML parse failed: {file}: {exc}")
 
