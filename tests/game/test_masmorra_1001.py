@@ -532,7 +532,7 @@ async def test_missoes_70_80_90_fecham_jogando_a_1001_do_comeco_ao_fim(tmp_path:
                 assert codes(chest) == [115, 4476, *[4484] * 9, 111, 83]  # inglesa #2924-#2939
                 assert pb.ChatChannelMsg.FromString(chest[12].body).encodeMsg == "Received: Lvl. 1 Luck Stone x1"
                 g.client.send(5129, pb.CampaignReqMsg(paraString1=report.signId))
-                assert await g.idle() == []  # já pego
+                assert not [p for p in await g.idle() if p.code not in (4122,)]  # já pego; patrulha independente
         assert totals == [2, 4, 7, 10]
         [(pos, count)] = await tooth_piles(g)
         assert count == 10 and stacks == {pos}  # os 115 reusam a posição da pilha
