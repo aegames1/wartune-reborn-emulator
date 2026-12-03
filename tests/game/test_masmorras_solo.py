@@ -46,14 +46,16 @@ async def test_entra_e_luta(tmp_path: Path, campaign: int, first_map: int, fight
 
 
 async def test_gerada_chega_ao_chefe(tmp_path: Path) -> None:
-    """1205 (um mapa, planta 1091): o chefe 137107 vencido acaba a etapa com as cartas (135)."""
+    """1205: derrotar Grand Master Jarnica acaba a etapa com as cartas (135)."""
     async with logged_in(tmp_path, novice=19000) as g:
         await enter(g, 1205)
         s = g.server.online.get(g.user_id)
         assert s is not None and s.campaign is not None
-        boss = s.campaign.node(137107)
-        assert boss is not None and boss["masterType"] == 41
-        got = await flow_battle(g, 137107)
+        c = s.campaign
+        (boss,) = [n for n in c.nodes.values() if n["masterType"] == 41
+                   and any(u["side"] == 2 and u["tempId"] == 1191
+                           for u in (c.battle(n["campDataId"]) or {}).get("heroes", []))]
+        got = await flow_battle(g, boss["campDataId"])
         assert 135 in {p.code for p in got}
 
 
