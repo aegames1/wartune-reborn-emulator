@@ -120,3 +120,22 @@ async def test_fashion_core_compose_overlay_matches_client_export(database: Data
     assert restored.get("ComposeTempInfos", 220, key="Id")["NeedMinLevel"] == "40"
     exported = GameTemplates.parse(await store.export_xml(database.engine, restored_compose=True))
     assert exported.rows("ComposeTempInfos") == restored.rows("ComposeTempInfos")
+
+
+async def test_client_export_removes_only_guild_shop_daily_limits(database: Database) -> None:
+    root = ElementTree.Element("root")
+    shops = ElementTree.SubElement(root, "ShopTempInfos")
+    for ident, kind, limit in (("665", "2", "5"), ("666", "2", "1"), ("667", "2", "-1"), ("668", "4", "5")):
+        ElementTree.SubElement(
+            shops, "ShopTempInfo", Id=ident, ShopType=kind, VIP0Count=limit,
+            ConsortiaOffer="100", NeedConsortiaLevels="3", NeedGrades="40",
+        )
+    await store.import_xml(database.engine, ElementTree.tostring(root), "test")
+    exported = GameTemplates.parse(await store.export_xml(database.engine, unlimited_guild_shop=True))
+    for before, after in zip(shops, exported.rows("ShopTempInfos"), strict=True):
+        expected = dict(before.attrib)
+        if expected["ShopType"] == "2":
+            expected["VIP0Count"] = "-1"
+        assert after == expected
+    raw = await store.export_xml(database.engine)
+    assert _tree(ElementTree.fromstring(zlib.decompress(raw))) == _tree(root)

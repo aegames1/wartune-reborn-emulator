@@ -29,7 +29,6 @@ from .common import (
     R_FAIL,
     R_GUILD,
     R_LEVEL,
-    R_LIMIT,
     R_NO_ITEM,
     R_NO_MONEY,
     R_NO_PLAYER,
@@ -264,12 +263,11 @@ async def shop_buy(s: GameSession, buy: pb.BuyInfo) -> bool:
     row = s.ctx.templates.get("ShopTempInfos", buy.goodId, key="Id")
     if row is None or row.get("ShopType") != GUILD_SHOP:
         return False
-    from ..shop import count_buy, today_count  # shop importa este módulo
+    from ..shop import count_buy  # shop importa este módulo
 
     snap, mine = s.snapshot, _mine(s)
     assert snap is not None
     c, count, now = snap.character, buy.count, s.ctx.clock.now()
-    limit = int(row.get("VIP0Count") or -1)  # ShopGoodsInfo.OneDayCount: pedras e peças épicas, 1-5 por dia
     item_row = s.ctx.templates.get("ItemTempInfos", int(row["ItemId"]))
     price = int(row.get("ConsortiaOffer") or 0) * count
     # o primeiro motivo que o cliente mostra (código 0 deixa a mensagem vazia)
@@ -281,8 +279,6 @@ async def shop_buy(s: GameSession, buy: pb.BuyInfo) -> bool:
         code = R_NO_PLAYER
     elif item_row is None or not 0 < count <= 999:
         code = R_NO_ITEM
-    elif limit != -1 and today_count(snap, buy.goodId, now) + count > limit:
-        code = R_LIMIT
     elif c.consortia_offer < price:
         code = R_NO_MONEY
     elif not bag.fits(snap, s.ctx.templates, [(int(row["ItemId"]), count)], now):  # espaços comprados contam

@@ -70,7 +70,10 @@ async def _export_templates(settings: Settings, out: Path) -> None:
         await database.migrate()
         if not await template_store.has_templates(database.engine):
             raise SystemExit("erro: banco sem templates; rode `templates import` antes")
-        data = await template_store.export_xml(database.engine, historical_titles=True, quest_labels=True, balanced_fashion=True, restored_compose=True)
+        data = await template_store.export_xml(
+            database.engine, historical_titles=True, quest_labels=True, balanced_fashion=True,
+            restored_compose=True, unlimited_guild_shop=True,
+        )
         await asyncio.to_thread(_write, out, data)
     finally:
         await database.dispose()

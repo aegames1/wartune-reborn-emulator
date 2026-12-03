@@ -141,6 +141,7 @@ def _restore_quest_labels(root: ElementTree.Element) -> None:
 async def export_xml(
     engine: AsyncEngine, *, historical_titles: bool = False, quest_labels: bool = False,
     balanced_fashion: bool = False, restored_compose: bool = False,
+    unlimited_guild_shop: bool = False,
 ) -> bytes:
     """O ``tempinfos.xml`` do banco, comprimido em zlib como o oficial (o cliente descomprime)."""
     tree = _children(await _all(engine))
@@ -167,5 +168,9 @@ async def export_xml(
         for node in root.findall("./ComposeTempInfos/ComposeTempInfo"):
             if restored_level(node.attrib):
                 node.set("NeedMinLevel", "30")
+    if unlimited_guild_shop:
+        for node in root.findall("./ShopTempInfos/*"):
+            if node.get("ShopType") == "2":
+                node.set("VIP0Count", "-1")
     ElementTree.indent(root, space="  ")
     return zlib.compress(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True), 9)
