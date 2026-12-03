@@ -26,6 +26,7 @@ from ...services import ledger
 from .. import castle as cs
 from .. import events as ev
 from .. import marriage_tree as tree
+from .. import marriage_ring
 from .. import rewards, rules, social
 from ..builders import login as b
 from ..builders.player import item_moved
@@ -34,7 +35,7 @@ from ..router import router
 from ..session import GameContext, GameSession
 from .hero import send_items
 from .login import player_info, tokens_msg
-from .player import alert, granted
+from .player import _army, alert, granted
 
 S_PROPOSALS, S_QUALITY, S_LOVER, S_ROOMS, S_TASKS = 4656, 4658, 4659, 4662, 4675
 S_DEAL_DIVORCE, S_MATES, S_MATE_SHOP, S_PLAYER = 358, 359, 365, 3
@@ -43,6 +44,7 @@ TREE_WATER, TREE_CULTIVATE, TREE_CLEAR, TREE_HARVEST, TREE_REFRESH = 1001, 1002,
 ROSE = 208034  # Rose Hazel: MarryTreeView, recompensa da colheita
 CHESTS = ((200, 2060475), (tree.TREE_MAX, 2060476), (tree.TREE_MAX + 1, 2060477))  # MarryTreeView: por status
 PROPOSE, ANSWER, QUALITY_ANSWER, DIVORCE, PROPOSE_INFO, ROOM_LIST = 1, 3, 5, 8, 9, 10
+RING_UPGRADE = 12
 ROOM_CREATE, RIDE, ROOM_ENTER = 6, 7, 13  # MarrySender.creatWeddingRoom/rideHorse/enterWeddingRoom
 CANCEL, FREE_DIVORCE, CONSULT, AGREE, FIND_MATES = 14, 15, 16, 17, 20
 POINT = 1  # payType 1 = só diamante (DivorceAlert confere ``point``); 0 = vinculados primeiro
@@ -93,6 +95,7 @@ async def _set(ctx: GameContext, cid: int, mate: int, state: int, now: datetime,
         m = Marriage(cid, mate, state, now)
     if m.mate_id != mate or state == MarriageState.ENGAGED:
         m.mate_id, m.since, m.married_at, m.spec_id = mate, now, None, 0
+        m.couple = ""
     if state == MarriageState.MARRIED:
         if m.state != MarriageState.MARRIED:
             m.married_at = now
@@ -287,6 +290,8 @@ async def _request(s: GameSession, msg: pb.MarriageOpMsg) -> None:
             await wedding.ride(s)
         else:
             await wedding.enter(s, msg)
+    elif op == RING_UPGRADE:
+        await upgrade_ring(s, msg)
     elif op == FIND_MATES:  # sem chamador na interface inglesa (MarrySender.findMates)
         out = pb.RecommendListMsg()
         for other in s.ctx.online.sessions():
@@ -297,7 +302,7 @@ async def _request(s: GameSession, msg: pb.MarriageOpMsg) -> None:
                 (out.boyList if o.character.sex else out.girlList).append(_mate_player(o.character))
         s.send(S_MATES, out)
     else:
-        # 12 aliança; 18 helpMateTrain (ajuda de satisfação, sem
+        # 18 helpMateTrain (ajuda de satisfação, sem
         # chamador no inglês)
         s.log.info("operação de casamento sem suporte", op=op)
 
@@ -581,6 +586,45 @@ async def add_happy(s: GameSession, points: int, *extra: object) -> None:
         row.couple = json.dumps(data)
     await s.ctx.characters.save(*rows, *extra)
     await _announce(s.ctx, *rows)
+
+
+async def upgrade_ring(s: GameSession, msg: pb.MarriageOpMsg) -> None:
+    snap = s.snapshot
+    assert snap is not None
+    m = snap.marriage
+    if m is None or m.state != MARRIED or msg.property1 not in (1, 2) or msg.payType not in (0, 1):
+        return
+    mate = await _row(s.ctx, m.mate_id)
+    if mate is None or mate.state != MARRIED or mate.mate_id != s.player_id:
+        return
+    data = couple(m)
+    grade, gp = marriage_ring.progress(m, s.player_id)
+    grade, gp, used = marriage_ring.advance(
+        s.ctx.templates, grade, gp, int(data["happy"]), 1 if msg.property1 == 1 else 50
+    )
+    if not used:
+        alert(s, "Your wedding ring is at its current upgrade limit.")
+        return
+    hearts = sorted(
+        (i for i in snap.items if i.template_id == marriage_ring.HEART and i.bag_type == BagType.BAG),
+        key=lambda i: i.pos,
+    )
+    material = min(used, sum(i.count for i in hearts))
+    cost = (used - material) * max(0, _config(s.ctx, "mar_ring_points", 10))
+    entry = _pay(s, snap.character, cost, msg.payType, "marriage_ring") if cost else None
+    if cost and entry is None:
+        alert(s, "Not enough Balens to upgrade your wedding ring.")
+        return
+    changed, deleted = rules.take_items(snap, hearts, material)
+    data.setdefault("rings", {})[str(s.player_id)] = {"grade": grade, "gp": gp}
+    m.couple = mate.couple = json.dumps(data)
+    await s.ctx.characters.save(
+        m, mate, snap.character, *changed, *([entry] if entry is not None else []), delete=tuple(deleted)
+    )
+    send_items(s, changed, deleted)
+    await _announce(s.ctx, m, mate)
+    s.send(S_PLAYER, b.complete(player_info(s, snap)))
+    _army(s)
 
 
 def _points_cfg(s: GameSession) -> dict[str, Any]:

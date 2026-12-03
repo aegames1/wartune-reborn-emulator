@@ -17,6 +17,7 @@ from ..domain.models import Character, Marriage, Relation, RelationType, SnsProf
 from ..protocol.messages import wartune_pb2 as pb
 from ..templates.repository import GameTemplates
 from . import events as ev
+from . import marriage_ring
 from .builders import login as b
 from .session import GameContext, GameSession
 
@@ -243,9 +244,14 @@ async def marriage_msg(ctx: GameContext, m: Marriage) -> pb.MarriageMsg:
         st = ev.peek(snap, key) if snap is not None else None
         return st.value if st is not None and gameday.same_day(st.updated_at, ctx.clock.now()) else 0
 
+    grade, gp = marriage_ring.progress(m, m.character_id)
+    mate_grade, _ = marriage_ring.progress(m, m.mate_id)
     return b.complete(
         pb.MarriageMsg(
             userId=m.mate_id,
+            ringGrade=grade,
+            ringGp=gp,
+            ringGrade1=mate_grade,
             nickName=mate.nickname or "" if mate else "",
             state=m.state,
             templateId=m.spec_id,

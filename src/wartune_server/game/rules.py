@@ -416,10 +416,11 @@ def leader_stats(snap: PlayerSnapshot, templates: GameTemplates, now: datetime |
     leader = snap.leader
     assert leader is not None
     potions = buffs.stat_bonuses(snap, templates, now) if now is not None else []
-    from . import titles  # titles uses rules for ranking/class helpers
+    from . import marriage_ring, titles  # titles uses rules for ranking/class helpers
 
     bonuses = equipment(snap, templates) + star_bonuses(snap, templates) + potions
     bonuses.extend(titles.stat_bonuses(snap, templates, now))
+    bonuses.extend(marriage_ring.stat_bonuses(snap, templates))
     if mount := mount_stats(snap, templates):
         bonuses.append({k: str(v) for k, v in mount.items()})
     skills = guild_skills(snap.character, templates)
