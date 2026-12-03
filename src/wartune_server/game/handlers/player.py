@@ -327,7 +327,10 @@ async def fast_key(s: GameSession, msg: pb.HeroFastKeyMsg) -> None:
     leader = s.snapshot.leader if s.snapshot else None
     if leader is None:
         return
-    leader.fast_key = msg.fastKey
+    if leader.skill_index == 1:
+        leader.fast_key2 = msg.fastKey
+    else:
+        leader.fast_key = msg.fastKey
     await s.ctx.characters.save(leader)
     s.send(S_FAST_KEY, pb.HeroFastKeyMsg(fastKey=msg.fastKey, setResult=True))
 
