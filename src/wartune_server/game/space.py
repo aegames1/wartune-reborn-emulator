@@ -42,6 +42,7 @@ def room_player(
             heroId=leader.id,
             playerId=c.id,
             grades=c.grades,
+            geste=c.geste,
             nickName=c.nickname or "",
             templateId=leader.template_id,
             arm=rules.arm_avatar(snap, templates),
