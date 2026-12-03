@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from tests.game.harness import Game, logged_in
 from wartune_server.domain.models import CashLedger, Item, MarriageState
-from wartune_server.game.handlers import marriage
+from wartune_server.game.handlers import marriage, wedding
 from wartune_server.game.session import GameSession
 from wartune_server.protocol.messages import wartune_pb2 as pb
 
@@ -52,8 +52,8 @@ async def _engage(a: Game, b: Game) -> None:
 
 
 async def ceremony(a: Game, b: Game) -> list:  # type: ignore[type-arg]
-    """Sala (op 6), os dois entram (op 13) e o voto do padre (8760 op 101)."""
-    a.client.send(8759, pb.MarriageOpMsg(opType=6))
+    """Open Ceremony Hall, enter the room and exchange vows."""
+    a.client.send(8759, pb.MarriageOpMsg(opType=10))
     [room] = pb.EngageMsg.FromString((await a.until(4662))[-1].body).engageInfos
     key = f"{room.userIdA}_{room.userIdB}"
     for g in (a, b):
@@ -81,6 +81,22 @@ async def test_propose_engage_marry_and_divorce(tmp_path: Path) -> None:
         assert _session(a).snapshot.marriage.state == MarriageState.ENGAGED  # type: ignore[union-attr]  # só reserva
         assert payer.point == 20000 - 3999  # noivo não tem marTime: o cliente mostra e cobra o preço cheio
         assert info.speTemplateId == 3  # cerimônia reservada: o padre oferece o voto (101)
+        await a.idle()
+        await b.idle()
+        assert wedding.of_couple(a.user_id) is not None
+        assert wedding.of_couple(a.user_id) is wedding.of_couple(b.user_id)
+        # Recover a legacy paid reservation with no room, without charging again.
+        wedding.load([])
+        a.client.send(8759, pb.MarriageOpMsg(opType=10))
+        [recovered] = pb.EngageMsg.FromString((await a.until(4662))[-1].body).engageInfos
+        assert recovered.property2 == 3
+        b.client.send(8759, pb.MarriageOpMsg(opType=10))
+        [same] = pb.EngageMsg.FromString((await b.until(4662))[-1].body).engageInfos
+        assert (same.userIdA, same.userIdB, same.property3) == (
+            recovered.userIdA, recovered.userIdB, recovered.property3
+        )
+        assert payer.point == 20000 - 3999
+
         got = await ceremony(a, b)
         info = pb.MarriageMsg.FromString([p for p in got if p.code == 4657][-1].body)
         assert _session(a).snapshot.marriage.state == MarriageState.MARRIED  # type: ignore[union-attr]

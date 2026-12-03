@@ -282,7 +282,7 @@ async def _request(s: GameSession, msg: pb.MarriageOpMsg) -> None:
         if op == ROOM_CREATE:
             await wedding.create(s)
         elif op == ROOM_LIST:
-            wedding.room_list(s)
+            await wedding.room_list(s)
         elif op == RIDE:
             await wedding.ride(s)
         else:
@@ -324,6 +324,9 @@ async def _buy_spec(s: GameSession, msg: pb.MarriageOpMsg) -> None:
     if m is None or m.state not in _CEREMONY or spec is None or mate is None:
         s.log.info("15049 recusado", spec=msg.property1)
         return
+    if couple(m).get("reserved"):
+        alert(s, "You already have a paid wedding reservation. Open Ceremony Hall.")
+        return
     c, price = snap.character, _price(s, m, spec)
     if price > c.point + (c.gift_token if msg.payType != POINT else 0):
         return
@@ -355,6 +358,9 @@ async def _quality_answer(s: GameSession, accept: bool) -> None:
     spec = s.ctx.templates.get("MarrySpecTempInfos", spec_id)
     if payer is None or payer.snapshot is None or spec is None:
         return
+    if couple(m).get("reserved") or couple(payer.snapshot.marriage).get("reserved"):
+        alert(s, "You already have a paid wedding reservation.")
+        return
     entry = _pay(s, payer.snapshot.character, _price(s, m, spec), pay_type, "wedding")
     if entry is None:
         return
@@ -376,6 +382,14 @@ async def reserve(s: GameSession, spec_id: int, paid: Character, entry: object) 
     await _announce(s.ctx, *rows)
     if (payer := s.ctx.online.get(paid.id or 0)) is not None and payer.snapshot is not None:
         payer.send(S_PLAYER, b.complete(player_info(payer, payer.snapshot)))
+    from . import wedding
+
+    room = await wedding.ensure_room(s)
+    if room is not None:
+        wedding.notify_room(s, room)
+    alert(s, "Wedding reserved. Open Ceremony Hall and select My Room.")
+    if payer is not None and payer is not s:
+        alert(payer, "Wedding reserved. Open Ceremony Hall and select My Room.")
 
 
 async def ensure_tree(ctx: GameContext, snap: PlayerSnapshot) -> None:

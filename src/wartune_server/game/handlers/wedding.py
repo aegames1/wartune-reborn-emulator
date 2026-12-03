@@ -140,27 +140,52 @@ def _guests(w: Wedding, sessions: list[GameSession], present: bool) -> pb.Engage
     return out
 
 
-async def create(s: GameSession) -> None:
-    """Op 6: o casal (noivo ou casado) com cerimônia (reservada ou a do casamento) e sem sala abre uma."""
+async def ensure_room(s: GameSession, *, reserved_only: bool = True) -> Wedding | None:
+    """Create one room for a paid reservation, including legacy reservations."""
     snap = s.snapshot
     assert snap is not None
     m = snap.marriage
+    if m is None or m.state not in mr._CEREMONY:
+        return None
     reserved = int(mr.couple(m).get("reserved") or 0)
-    spec = reserved or (m.spec_id if m is not None and m.state == mr.MARRIED else 0)
-    if m is None or m.state not in mr._CEREMONY or not spec or of_couple(s.player_id) is not None:
-        s.log.info("sala de casamento recusada", spec=spec)
-        return
+    spec = reserved or (m.spec_id if not reserved_only and m.state == mr.MARRIED else 0)
+    if not spec:
+        return None
+    existing = of_couple(s.player_id)
+    if existing is not None:
+        return existing
     mate = (await social.characters(s.ctx, [m.mate_id])).get(m.mate_id)
+    if mate is None:
+        return None
+    # The lookup above yields; the partner may have created the room meanwhile.
+    existing = of_couple(s.player_id) or of_couple(m.mate_id)
+    if existing is not None:
+        return existing
     number = max((w.number for w in _weddings.values()), default=0) + 1
-    w = Wedding(s.player_id, m.mate_id, snap.character.nickname or "", mate.nickname or "" if mate else "", spec,
+    w = Wedding(s.player_id, m.mate_id, snap.character.nickname or "", mate.nickname or "", spec,
                 number, s.ctx.clock.now())  # fmt: skip
     _weddings[w.key] = w
+    s.log.info("Wedding room created", room=w.key, spec=spec)
+    return w
+
+
+def notify_room(s: GameSession, w: Wedding) -> None:
     for cid in (w.a, w.b):
         if (o := s.ctx.online.get(cid)) is not None:
             o.send(S_ROOMS, pb.EngageMsg(engageInfos=[room_msg(w)]))
 
 
-def room_list(s: GameSession) -> None:
+async def create(s: GameSession) -> None:
+    """Explicit room creation remains compatible with older clients."""
+    w = await ensure_room(s, reserved_only=False)
+    if w is None:
+        s.log.info("Wedding room creation refused")
+        return
+    notify_room(s, w)
+
+
+async def room_list(s: GameSession) -> None:
+    await ensure_room(s)
     s.send(S_ROOMS, pb.EngageMsg(engageInfos=[room_msg(w) for w in _weddings.values()]))
 
 
