@@ -119,7 +119,7 @@ def audit(used, templates, cdn):
                 raw = zlib.decompress(raw)
             except zlib.error:
                 pass
-            objects = _amf3(raw)
+            objects = _amf3(raw, reset_refs=True)
             if not objects or not isinstance(objects[0], dict):
                 raise ValueError("Missing floor object")
             floor = objects[0]
