@@ -179,6 +179,10 @@ def _patrol_cfg(s: GameSession) -> Mapping[str, Any]:
 
 def _web_patrol_points(c: CampaignMap) -> Mapping[str, Any]:
     # 0166: original web coordinates, only on reconstructed generated maps.
+    if c.map_id in PET_ISLANDS:
+        from ...content import pet_island
+
+        return pet_island()["maps"].get(str(c.map_id), {}).get("patrol_points", {})
     return (c.content or {}).get("maps", {}).get(str(c.map_id), {}).get("patrol_points", {})
 
 
@@ -783,16 +787,16 @@ async def arrive(s: GameSession, msg: pb.CampaignReqMsg) -> None:
             from ...content import pet_island
             from .space import enter_pet_island
 
-            floor = str(node.get("param4", ""))
-            target = 20000 + int(floor) if floor.isdecimal() else 0
+            maps = pet_island()["maps"]
+            gate = maps[str(c.map_id)].get("portals", {}).get(str(camp))
             if (
-                target in PET_ISLANDS and str(target) in pet_island()["maps"]
+                gate is not None and str(gate["map"]) in maps
                 and s.snapshot is not None and s.snapshot.character.grades >= 50
                 and s.battle is None
             ):
-                enter_pet_island(s, target)
+                enter_pet_island(s, gate["map"], tuple(gate["pos"]))
             else:
-                s.log.info("sylph atoll: gate unavailable", destino=target)
+                s.log.info("sylph atoll: gate unavailable", node=camp)
         return
     if camp in ARRIVE_PLOT:
         if camp not in c.talked:  # o cliente repete o 5125 enquanto anda sobre o nó
