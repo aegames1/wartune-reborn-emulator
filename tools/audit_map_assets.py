@@ -1,0 +1,158 @@
+"""Read-only audit of implemented map dependencies, not all historical templates."""
+import argparse
+import asyncio
+from collections import defaultdict, Counter
+import json
+from pathlib import Path
+import zlib
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import create_async_engine
+from wartune_server.config import Settings
+from wartune_server.content import tutorial, pet_island
+from wartune_server.game import maze
+from wartune_server.persistence.schema import campaign_contents, world_mines, world_monster_counts, game_settings
+from wartune_server.templates.repository import GameTemplates
+from build_asset_manifest import CDN, safe
+from gera_masmorras import _amf3
+
+
+async def used_maps(settings):
+    used = defaultdict(set)
+    def add(mid, source):
+        used[int(mid)].add(source)
+    engine = create_async_engine(settings.database_url)
+    try:
+        async with engine.connect() as conn:
+            for row in await conn.execute(select(campaign_contents)):
+                content = json.loads(row.data)
+                for mid in content.get("maps", {}):
+                    add(mid, f"campaign:{row.campaign_id}")
+            for table in (world_mines, world_monster_counts):
+                for mid in (await conn.execute(select(table.c.map_id).distinct())).scalars():
+                    add(mid, table.name)
+            cfg = {r.key: json.loads(r.value) for r in await conn.execute(select(game_settings))}
+    finally:
+        await engine.dispose()
+    for source, content in (("tutorial", tutorial()), ("pet island", pet_island())):
+        for mid in content.get("maps", {}):
+            add(mid, source)
+    for kind in maze.KINDS:
+        for floor in range(1, int(maze.settings(cfg, kind)["floors"]) + 1):
+            add(kind.first_map + floor, kind.key)
+    return used
+
+
+def floor_urls(value):
+    # Follow actual URL fields, not arbitrary strings or inferred tile rectangles.
+    seen = set()
+    def walk(node):
+        if not isinstance(node, (dict, list)) or id(node) in seen:
+            return
+        seen.add(id(node))
+        if isinstance(node, dict):
+            url = node.get("url")
+            if isinstance(url, str):
+                yield url
+            children = node.values()
+        else:
+            children = node
+        for child in children:
+            yield from walk(child)
+    yield from walk(value)
+
+
+def audit(used, templates, cdn):
+    assets = {}
+    problems = []
+    files = defaultdict(set)
+    def add(path, sources):
+        path = path.replace("\\", "/").lstrip("/")
+        if not safe(path):
+            problems.append(f"Unsupported asset URL: {path}")
+            return
+        row = assets.setdefault(path, dict(path=path, candidate=False, sources=set(),
+                                           present=(cdn / path).is_file()))
+        row["sources"].update(sources)
+    for mid, sources in sorted(used.items()):
+        row = templates.get("MapInfos", mid, key="Id")
+        if row is None:
+            problems.append(f"Missing MapInfos row: {mid} ({', '.join(sorted(sources))})")
+            continue
+        fid = int(row.get("MapFileId") or 0)
+        if fid <= 0:
+            problems.append(f"Map {mid} has no positive MapFileId")
+            continue
+        evidence = {f"map:{mid} ({row.get('MapName', '')})", *sources}
+        files[fid].update(evidence)
+        bg = int(row.get("BattleGround") or 0)
+        if bg > 0:
+            add(f"sceneIma/{bg}/map{bg}.swf", evidence)
+    for fid, sources in sorted(files.items()):
+        for ext in ("maps", "titles"):
+            add(f"maps/{fid}/{fid}.{ext}", sources)
+        path = cdn / f"maps/{fid}/{fid}.maps"
+        if not path.is_file():
+            problems.append(f"Cannot enumerate scenery until {path.name} is recovered")
+            continue
+        try:
+            raw = path.read_bytes()
+            try:
+                raw = zlib.decompress(raw)
+            except zlib.error:
+                pass
+            objects = _amf3(raw)
+            if not objects or not isinstance(objects[0], dict):
+                raise ValueError("Missing floor object")
+            floor = objects[0]
+            if fid in (10001, 10002) and "row" in floor and "column" in floor:
+                rows, cols = int(floor["row"]), int(floor["column"])
+                if rows < 0 or cols < 0 or (rows+1)*(cols+1) > 100000:
+                    raise ValueError("Invalid tile dimensions")
+                for x in range(rows+1):
+                    for y in range(cols+1):
+                        add(f"mapmaterial/land/{fid}/tile_{x}_{y}.jpg", sources)
+            else:
+                for url in floor_urls(floor):
+                    if url == "mapmaterial/floor/grassland/a00.jpg":
+                        url = "mapmaterial/floor/greeland/greenland_floor/at01.jpg"
+                    add(url, sources)
+            # Movie/top objects contain explicit URL fields too. No ID guesses.
+            for obj in objects[1:3]:
+                for url in floor_urls(obj):
+                    add(url, sources)
+        except (OSError, ValueError, TypeError, IndexError, KeyError, RecursionError) as exc:
+            problems.append(f"Unable to decode {path.name}: {exc}")
+    for row in assets.values():
+        row["sources"] = sorted(row["sources"])
+    return sorted(assets.values(), key=lambda r: r["path"]), problems, len(files)
+
+
+async def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--cdn", type=Path, default=CDN)
+    p.add_argument("--output", type=Path, default=Path("map_asset_manifest.json"))
+    p.add_argument("--templates", type=Path)
+    p.add_argument("--database-url")
+    args = p.parse_args()
+    if not args.cdn.is_dir():
+        p.error("CDN directory does not exist")
+    settings = Settings()
+    if args.database_url:
+        settings.database_url = args.database_url
+    templates = await GameTemplates.load(args.templates or settings.templates_file)
+    used = await used_maps(settings)
+    assets, problems, unique = audit(used, templates, args.cdn)
+    args.output.write_text(json.dumps(dict(schema=1, assets=assets, problems=problems), indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"Implemented map IDs: {len(used)}; distinct MapFileIds: {unique}")
+    print("Assets:", dict(Counter("present" if r["present"] else "missing" for r in assets)))
+    for r in assets:
+        if not r["present"]:
+            print("MISSING:", r["path"])
+    for problem in problems:
+        print("NOTE:", problem)
+    print("Manifest:", args.output)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
