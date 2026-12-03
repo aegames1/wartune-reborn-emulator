@@ -230,8 +230,8 @@ async def enter(s: GameSession, msg: pb.MarriageOpMsg) -> None:
     s.send(S_GUESTS, _guests(w, here(ctx, w), True))
 
 
-def leave(s: GameSession) -> bool:
-    """Sai do salão (5025, expulso, fim do tempo ou desconexão): 22 para todos no salão, o próprio também."""
+def leave(s: GameSession, *, back: bool = True) -> bool:
+    """Leave the wedding and restore Cloud City unless disconnecting."""
     c, snap, w = s.campaign, s.snapshot, _current(s)
     if c is None or not c.wedding or snap is None:
         return False
@@ -243,6 +243,8 @@ def leave(s: GameSession) -> bool:
             o.send(S_GUESTS, _guests(w, [s], False))
     s.campaign = None
     s.send(wb.S_EXIT, msg)
+    if back:
+        space.back(s)
     return True
 
 

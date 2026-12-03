@@ -108,6 +108,16 @@ async def test_propose_engage_marry_and_divorce(tmp_path: Path) -> None:
         assert len(info.marTime) == 19 and info.speTemplateId == 0  # "YYYY-MM-DD hh:mm:ss" (MarryInfo)
         assert any(p.code == 148 for p in got)  # presentes da cerimônia pelo correio, no voto
 
+        # Leaving must rebuild Cloud City before switching scenes.
+        a.client.send(5025, pb.RoomExitMsg())
+        packets = await a.until(4606)
+        codes = [p.code for p in packets]
+        assert codes.index(22) < codes.index(4595) < codes.index(4606)
+        assert _session(a).campaign is None
+        assert _session(a).space_pos is not None
+        assert _session(b).campaign is not None
+        await b.until(22)
+
         b.client.send(15049, pb.MarriageOpMsg(opType=4, property1=3, payType=1))  # casado, nas 72 h: desconto
         await a.until(4658)
         a.client.send(8759, pb.MarriageOpMsg(opType=5, property5=True))

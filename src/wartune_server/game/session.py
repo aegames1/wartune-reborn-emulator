@@ -286,7 +286,7 @@ class GameSession:
                 team.leave_team(self)
                 worldboss.leave_boss(self)
                 altar.leave(self)
-                wedding.leave(self)
+                wedding.leave(self, back=False)
                 warfield.leave_field(self)
                 await hangup.leave_room(self, back=False)
                 await vehicle.leave_vehicle(self)
