@@ -169,6 +169,8 @@ def return_from_campaign(s: GameSession, room: Room) -> None:
     """Rebuild the waiting-room model after 134, retaining the selected dungeon and party."""
     from .army import S_TEAM_POS, team_pos
 
+    room.returned_from_campaign.add(s.player_id)
+
     # Other real members may still be dismissing their reward screens.
     # Only reset the room when the last real member has returned.
     if not any(other.campaign is not None and other.campaign.run is not None
@@ -488,7 +490,13 @@ def exit_player_room(s: GameSession) -> bool:
         and room.type == PVE and other.campaign is not None
         and other.campaign.dungeon and other.campaign.run is not None
     ]
+    returned = [
+        other for pid in affected if pid in room.returned_from_campaign
+        and (other := s.ctx.online.get(pid)) is not None and other.campaign is None
+    ]
     leave_room(s)
+    for other in returned:
+        space.enter(other)
     for other in active:
         if other.battle is not None:
             other.battle.cancel()
