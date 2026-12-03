@@ -74,3 +74,28 @@ def test_dungeon_companions_are_ready_and_ephemeral():
     assert rooms.of(other) is None
     pvp = rooms.create(2, 4, "", PVP)
     assert rooms.add_companion(pvp, {}) is None
+
+
+def test_team_login_initializes_returning_client(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from wartune_server.game.handlers import team as handler
+
+    teams = Teams()
+    assert teams.invite(1, 2)
+    assert teams.accept(2, 1) is not None
+    # Simulate restored persistent party state and a fresh client session.
+    restored = Teams()
+    restored.restore(teams.dump())
+    returning = SimpleNamespace(player_id=1, send=Mock())
+    other = SimpleNamespace(player_id=2, send=Mock())
+    returning.ctx = SimpleNamespace(teams=restored, online={1: returning, 2: other})
+    info = object()
+    monkeypatch.setattr(handler, "_info", lambda session, party: info)
+
+    handler.login(returning)
+
+    returning.send.assert_called_once_with(handler.S_CREATE, info)
+    other.send.assert_called_once_with(handler.S_INFO, info)
+    assert restored.of(1).members == [1, 2]
