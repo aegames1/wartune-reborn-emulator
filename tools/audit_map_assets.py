@@ -13,7 +13,8 @@ from wartune_server.content import tutorial, pet_island
 from wartune_server.game import maze
 from wartune_server.persistence.schema import campaign_contents, world_mines, world_monster_counts, game_settings
 from wartune_server.templates.repository import GameTemplates
-from build_asset_manifest import CDN, safe
+from build_asset_manifest import CDN, safe, Inventory
+import xml.etree.ElementTree as ET
 from gera_masmorras import _amf3
 
 
@@ -134,12 +135,60 @@ def audit(used, templates, cdn):
     return sorted(assets.values(), key=lambda r: r["path"]), problems, len(files)
 
 
+def catalog_assets(templates, cdn):
+    """Explicit loader paths from the active server catalog; no arbitrary ID ranges."""
+    inv = Inventory()
+    def add(path, source):
+        inv.add(path, source)
+    def token(value):
+        return isinstance(value, str) and value.startswith("/") and safe(value[1:])
+    for category in ("ItemTempInfos", "MountTempInfos", "PetTempInfos", "PawnTempInfos", "SkillTempInfos"):
+        for row in templates.rows(category):
+            source = f"{category}:{row.get('TemplateId', row.get('Id', row.get('SonType', '?')))}"
+            if category == "ItemTempInfos":
+                # Reuse typed equipment and icon rules, excluding speculative variants.
+                inv.table(ET.Element("ItemTempInfo", dict(row)), source)
+            elif category == "MountTempInfos":
+                v = row.get("AvatarPath", "")
+                if token(v):
+                    add(f"swf/avatar{v}/2.bswf", source)
+                    add(f"equip_show{v}/2.swf", source)
+            elif category == "PetTempInfos":
+                v = row.get("PetAvatar", "")
+                if token(v):
+                    for suffix in ("", "_follow"):
+                        add(f"equip{v}{suffix}/2.swf", source)
+                        add(f"equip_show{v}{suffix}/2.swf", source)
+            elif category == "PawnTempInfos":
+                v = row.get("Swf", "")
+                if v and safe(v) and "/" not in v:
+                    add(f"swf/{v}/{v}.swf", source)
+            elif category == "SkillTempInfos":
+                n = row.get("SonType", "")
+                if n.isdigit() and int(n) > 1 and row.get("UseWay") == "1":
+                    add(f"skillname/{n}.png", source)
+    for name in ("00", "10", "11"):
+        add(f"swf/avatar/marriage/{name}.bswf", "PathManager.getMarryCarPathByJob")
+    return [dict(path=p, candidate=False, sources=sorted(r["sources"]), present=(cdn / p).is_file())
+            for p, r in sorted(inv.entries.items()) if not r["candidate"]]
+
+
+def merge_assets(*groups):
+    merged = {}
+    for group in groups:
+        for row in group:
+            old = merged.setdefault(row["path"], dict(row))
+            old["sources"] = sorted(set(old["sources"]) | set(row["sources"]))
+    return sorted(merged.values(), key=lambda r: r["path"])
+
+
 async def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cdn", type=Path, default=CDN)
     p.add_argument("--output", type=Path, default=Path("map_asset_manifest.json"))
     p.add_argument("--templates", type=Path)
     p.add_argument("--database-url")
+    p.add_argument("--include-catalog", action="store_true", help="Also audit explicit active catalog asset paths")
     args = p.parse_args()
     if not args.cdn.is_dir():
         p.error("CDN directory does not exist")
@@ -149,6 +198,8 @@ async def main():
     templates = await GameTemplates.load(args.templates or settings.templates_file)
     used = await used_maps(settings)
     assets, problems, unique = audit(used, templates, args.cdn)
+    if args.include_catalog:
+        assets = merge_assets(assets, catalog_assets(templates, args.cdn))
     args.output.write_text(json.dumps(dict(schema=1, assets=assets, problems=problems), indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Implemented map IDs: {len(used)}; distinct MapFileIds: {unique}")
     print("Assets:", dict(Counter("present" if r["present"] else "missing" for r in assets)))
