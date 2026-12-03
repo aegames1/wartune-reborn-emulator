@@ -64,7 +64,14 @@ async def test_trocar_para_titulo_ganho(tmp_path: Path) -> None:
         assert session is not None and session.snapshot is not None
         session.snapshot.character.grades = 30
         g.client.send(8597, pb.AppellExchangeMsg(appellId=8))  # sem Honor: recusa
-        assert await g.idle() == []
+        got = await g.idle()
+        assert session.snapshot.character.appell_id == 0
+        listed = pb.AppellsMsg.FromString(next(p.body for p in got if p.code == 4484))
+        assert not next(a for a in listed.appells if a.appellId == 8).isGet
         session.snapshot.character.geste = 2000
         g.client.send(8597, pb.AppellExchangeMsg(appellId=8))
-        assert [p.code for p in await g.idle()][:1] == [3] and session.snapshot.character.appell_id == 8
+        got = await g.idle()
+        assert session.snapshot.character.appell_id == 8
+        assert 3 in [p.code for p in got] and 150 in [p.code for p in got]
+        listed = pb.AppellsMsg.FromString(next(p.body for p in got if p.code == 4484))
+        assert next(a for a in listed.appells if a.appellId == 8).isGet
