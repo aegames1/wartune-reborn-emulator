@@ -139,3 +139,31 @@ async def test_client_export_removes_only_guild_shop_daily_limits(database: Data
         assert after == expected
     raw = await store.export_xml(database.engine)
     assert _tree(ElementTree.fromstring(zlib.decompress(raw))) == _tree(root)
+
+
+async def test_client_export_displays_unupgraded_marriage_ring(database: Database) -> None:
+    original = ElementTree.fromstring(
+        '<root><UpGradeTempInfos>'
+        '<UpGradeTempInfo Id="36001" Types="36" TemplateId="0" TemplateName="9991" Grades="1" Data="5000" ActiveObject="8801"/>'
+        '</UpGradeTempInfos><SkillPropertyTempInfos>'
+        '<SkillPropertyTempInfo TemplateId="8801" AddType="true" Power="10" Agility="10" Intellect="10" Physique="10"/>'
+        '</SkillPropertyTempInfos></root>'
+    )
+    await store.import_xml(database.engine, ElementTree.tostring(original), "test")
+    raw = await store.export_xml(database.engine)
+    assert _tree(ElementTree.fromstring(zlib.decompress(raw))) == _tree(original)
+    exported = await store.export_xml(database.engine, marriage_ring_display=True)
+    client = ElementTree.fromstring(zlib.decompress(exported))
+    zero = client.find("./UpGradeTempInfos/UpGradeTempInfo[@Grades='0']")
+    assert zero is not None
+    assert zero.get("TemplateName") == ""
+    assert int(zero.get("TemplateId", "")) < 0
+    prop = client.find("./SkillPropertyTempInfos/SkillPropertyTempInfo[@TemplateId='8800']")
+    assert prop is not None and zero.get("ActiveObject") == "8800"
+    assert all(prop.get(k) == "0" for k in ("Power", "Agility", "Intellect", "Physique"))
+    assert client[0][0].attrib == original[0][0].attrib
+    assert client[1][0].attrib == original[1][0].attrib
+    before = _tree(client)
+    store._restore_unupgraded_marriage_ring(client)
+    assert _tree(client) == before
+    assert _tree(ElementTree.fromstring(zlib.decompress(await store.export_xml(database.engine)))) == _tree(original)
