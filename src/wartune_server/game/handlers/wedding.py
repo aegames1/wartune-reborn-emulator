@@ -104,12 +104,11 @@ def _current(s: GameSession) -> Wedding | None:
     return _weddings.get(s.campaign.wedding) if s.campaign is not None and s.campaign.wedding else None
 
 
-def room_msg(w: Wedding) -> pb.MarriageProMsg:
-    """4662 (MarryRoomItem): ``property1`` trancada, 2 o tipo (moldura), 3 o número, 4 o início (o relógio de
-    ``mar_time`` do MarryUIMediator), 7 a cerimônia (MarryModel.canRideCar)."""
+def room_msg(w: Wedding, *, present: bool = True) -> pb.MarriageProMsg:
+    """4662: property6=1 adds/updates a room; property6=0 removes it (MarryModel.updateRoomDic)."""
     return b.complete(pb.MarriageProMsg(
         userIdA=w.a, nickNameA=w.nick_a, userIdB=w.b, nickNameB=w.nick_b, property1=bool(w.password),
-        property2=w.spec, property3=w.number, property4=b.fmt_time(w.started), property7=w.spec,
+        property2=w.spec, property3=w.number, property4=b.fmt_time(w.started), property6=int(present), property7=w.spec,
     ))  # fmt: skip
 
 
@@ -410,6 +409,7 @@ async def clock(s: GameSession) -> None:
         for o in here(ctx, w):
             leave(o)
         del _weddings[w.key]
+        ctx.online.broadcast(S_ROOMS, pb.EngageMsg(engageInfos=[room_msg(w, present=False)]))
     if over:
         await mr.save_pending(ctx)
 

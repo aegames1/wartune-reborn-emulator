@@ -85,13 +85,18 @@ async def test_propose_engage_marry_and_divorce(tmp_path: Path) -> None:
         await b.idle()
         assert wedding.of_couple(a.user_id) is not None
         assert wedding.of_couple(a.user_id) is wedding.of_couple(b.user_id)
+        room = wedding.of_couple(a.user_id)
+        assert room is not None
+        assert wedding.room_msg(room).property6 == 1
+        assert wedding.room_msg(room, present=False).property6 == 0
         # Recover a legacy paid reservation with no room, without charging again.
         wedding.load([])
         a.client.send(8759, pb.MarriageOpMsg(opType=10))
         [recovered] = pb.EngageMsg.FromString((await a.until(4662))[-1].body).engageInfos
-        assert recovered.property2 == 3
+        assert (recovered.property2, recovered.property6) == (3, 1)
         b.client.send(8759, pb.MarriageOpMsg(opType=10))
         [same] = pb.EngageMsg.FromString((await b.until(4662))[-1].body).engageInfos
+        assert same.property6 == 1
         assert (same.userIdA, same.userIdB, same.property3) == (
             recovered.userIdA, recovered.userIdB, recovered.property3
         )
