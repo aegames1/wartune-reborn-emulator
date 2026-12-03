@@ -31,11 +31,17 @@ def target_for(root, path):
     return target
 
 
-def fetch(base, root, path):
+def remote_paths(path):
+    # The Flash client normalizes resource URLs; preserve exact-case fallback
+    # for mirrors that may store mixed-case names.
+    return tuple(dict.fromkeys((path.lower(), path)))
+
+
+def fetch(base, root, path, remote_path=None):
     target = target_for(root, path)
     if target.exists():
         return "present"
-    url = base.rstrip("/") + "/" + urllib.parse.quote(path, safe="/")
+    url = base.rstrip("/") + "/" + urllib.parse.quote(remote_path or path, safe="/")
     tmp = None
     try:
         with urllib.request.urlopen(url, timeout=45) as response:
@@ -101,7 +107,7 @@ def main():
             try:
                 row = json.loads(line)
                 if row.get("base") and row.get("status") in UNAVAILABLE:
-                    previous_unavailable.add((row["base"].rstrip("/") + "/", row["path"]))
+                    previous_unavailable.add((row["base"].rstrip("/") + "/", row.get("remote_path", row["path"])))
             except (ValueError, KeyError):
                 continue
     pending = []
@@ -109,7 +115,7 @@ def main():
         path = entry["path"]
         if not path.startswith(args.prefix) or (entry["candidate"] and not args.include_candidates):
             continue
-        if not target_for(args.cdn, path).exists() and any((b, path) not in previous_unavailable for b in bases):
+        if not target_for(args.cdn, path).exists() and any((b, remote) not in previous_unavailable for b in bases for remote in remote_paths(path)):
             pending.append(path)
     pending = sorted(set(pending))
     print(f"Missing eligible paths: {len(pending)}; cached 403/404s: {len(previous_unavailable)}")
@@ -131,26 +137,33 @@ def main():
                 break
             success = False
             for base in bases:
-                if base in disabled or (base, path) in previous_unavailable:
+                if base in disabled:
                     continue
-                status = fetch(base, args.cdn, path)
-                counts[status] += 1
-                print(f"{status}: {path} [{base}]", flush=True)
-                report.write(json.dumps({"base": base, "path": path, "status": status}) + "\n")
-                report.flush()
-                if status in UNAVAILABLE:
-                    previous_unavailable.add((base, path))
-                errors[base] = errors[base] + 1 if status.startswith("error:") else 0
-                if status in ("HTTP 429", "HTTP 503") or errors[base] >= 5:
-                    disabled.add(base)
-                    print(f"Pausing CDN for this run: {base}", flush=True)
-                time.sleep(args.delay)
-                if status in ("downloaded", "present"):
-                    success = True
+                for remote in remote_paths(path):
+                    if (base, remote) in previous_unavailable:
+                        continue
+                    status = fetch(base, args.cdn, path, remote)
+                    counts[status] += 1
+                    print(f"{status}: {path} [{base}{remote}]", flush=True)
+                    report.write(json.dumps({"base": base, "path": path, "remote_path": remote, "status": status}) + "\n")
+                    report.flush()
+                    if status in UNAVAILABLE:
+                        previous_unavailable.add((base, remote))
+                    errors[base] = errors[base] + 1 if status.startswith("error:") else 0
+                    if status in ("HTTP 429", "HTTP 503") or errors[base] >= 5:
+                        disabled.add(base)
+                        print(f"Pausing CDN for this run: {base}", flush=True)
+                    time.sleep(args.delay)
+                    if status in ("downloaded", "present"):
+                        success = True
+                        break
+                    if base in disabled:
+                        break
+                if success:
                     break
             if success:
                 outcomes["resolved"] += 1
-            elif all((b, path) in previous_unavailable for b in bases):
+            elif all((b, remote) in previous_unavailable for b in bases for remote in remote_paths(path)):
                 outcomes["unavailable on all CDNs"] += 1
             else:
                 outcomes["unresolved; retry later"] += 1
