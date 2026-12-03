@@ -103,6 +103,18 @@ def audit(used, templates, cdn):
             continue
         evidence = {f"map:{mid} ({row.get('MapName', '')})", *sources}
         files[fid].update(evidence)
+        # BgLayer / BgModel: Atoll uses a runtime 300px background tile grid,
+        # independently of the AMF3 scenery URLs in the .maps descriptor.
+        if 20001 <= mid <= 20004:
+            width, height = int(row.get("Width") or 0), int(row.get("Height") or 0)
+            cols, rows = (width + 299) // 300, (height + 299) // 300
+            if width <= 0 or height <= 0 or cols * rows > 100000:
+                problems.append(f"Invalid background tile dimensions for map {mid}: {width}x{height}")
+            else:
+                for x in range(cols):
+                    for y in range(rows):
+                        add(f"mapmaterial/land/{fid}/tile_{x}_{y}.jpg", evidence)
+            add(f"images/mapName/{fid}.png", evidence)
         bg = int(row.get("BattleGround") or 0)
         if bg > 0:
             add(f"sceneIma/{bg}/map{bg}.swf", evidence)
