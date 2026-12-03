@@ -534,9 +534,11 @@ def test_bonus_da_colecao_reproduz_o_login_76() -> None:
     assert fight_add_msg(snap, templates) is None
 
 
-async def test_formation_rows_and_comprehend_blessing(tmp_path: Path) -> None:
-    """AllocateView inglês: fileira 1 ou 3. PawnSpecialAbilityFrame.helpContent: bênção cheia = grau acima, 100%;
-    subir de grau zera a bênção."""
+async def test_formation_rows_and_comprehend_blessing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A full blessing guarantees the next roll; only accepting an upgrade resets it."""
+    from wartune_server.game.handlers import army
+
+    monkeypatch.setattr(army.random, "randrange", lambda _: 9999)
     async with logged_in(tmp_path, novice=19000) as g:
         snap = snap_of(g)
         g.client.send(8276, pb.ArmyFightPosEditMsg(userId=g.user_id, heroPos=2, pawnPos=3))
@@ -548,16 +550,68 @@ async def test_formation_rows_and_comprehend_blessing(tmp_path: Path) -> None:
         templates = g.server.services.templates
         grade = lambda tid: int(templates.get("SpecialTempInfos", int(tid))["Grades"])  # noqa: E731
         full = int(next(iter(templates.find("UpGradeTempInfos", Types="16", Grades=1)))["Data"])
-        pawn = Pawn(g.user_id, 10101)  # tropa nível 1 (current_pawn cria igual em memória)
+        pawn = Pawn(g.user_id, 10101, specials="100")
         snap.pawns.append(pawn)
-        pawn.bless, snap.character.strategy = full - 1, 2_000_000
+        pawn.bless, snap.character.strategy = full - 1, 4_000_000
         g.client.send(8455, pb.ComprehendMsg(templateId=pawn.template_id))
         await g.until(116)
-        assert (grade(pawn.comprehend), pawn.bless) == (2, 0)
-        pawn.bless = 5
+        assert (grade(pawn.comprehend), pawn.bless) == (1, full)
+        g.client.send(8455, pb.ComprehendMsg(templateId=pawn.template_id))
+        await g.until(116)
+        assert (pawn.comprehend, pawn.bless) == ("142", full)
+        daru = snap.character.strategy
+        g.client.send(8455, pb.ComprehendMsg(templateId=pawn.template_id))
+        assert await g.idle() == []
+        assert snap.character.strategy == daru
         g.client.send(8456, pb.ComprehendMsg(templateId=pawn.template_id))
         await g.until(150)
-        assert (grade(pawn.specials), pawn.bless, pawn.comprehend) == (2, 0, "")
+        assert (pawn.specials, pawn.bless, pawn.comprehend) == ("142", 0, "")
+
+
+async def test_enlightenment_reroll_preserves_grade_and_uses_current_upgrade_chance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wartune_server.game.handlers import army
+
+    async with logged_in(tmp_path, novice=19000) as g:
+        snap = snap_of(g)
+        templates = g.server.services.templates
+        pawn = Pawn(g.user_id, 10101, specials="133", bless=2)
+        snap.pawns.append(pawn)
+        snap.character.strategy = 5_000_000
+
+        # Roll exactly at the grade-3 boundary: 176 is not a lucky upgrade.
+        monkeypatch.setattr(army.random, "randrange", lambda _: 176)
+        monkeypatch.setattr(army.random, "choice", lambda rows: next(r for r in rows if r["MasterType"] == "2"))
+        g.client.send(8455, pb.ComprehendMsg(templateId=pawn.template_id))
+        await g.until(116)
+        assert (pawn.comprehend, pawn.bless) == ("113", 3)
+        g.client.send(8456, pb.ComprehendMsg(templateId=pawn.template_id))
+        await g.until(150)
+        assert (pawn.specials, pawn.bless) == ("113", 3)
+
+        # One basis point below the boundary upgrades the current stat.
+        monkeypatch.setattr(army.random, "randrange", lambda _: 175)
+        g.client.send(8455, pb.ComprehendMsg(templateId=pawn.template_id))
+        await g.until(116)
+        assert (pawn.comprehend, pawn.bless) == ("114", 4)
+        g.client.send(8456, pb.ComprehendMsg(templateId=pawn.template_id))
+        await g.until(150)
+        assert (pawn.specials, pawn.bless) == ("114", 0)
+
+        # Legacy pending downgrades must not erase existing levels.
+        pawn.comprehend = "131"
+        g.client.send(8456, pb.ComprehendMsg(templateId=pawn.template_id))
+        await g.until(150)
+        assert pawn.specials == "134"
+
+        # Grade 10 can still reroll stats, but cannot upgrade.
+        pawn.specials = "140"
+        monkeypatch.setattr(army.random, "randrange", lambda _: 0)
+        saved = templates.get("SpecialTempInfos", 140)
+        assert saved is not None
+        pick = army.special_pick(templates, saved["PawnMasterType"], saved, guaranteed=True)
+        assert pick is not None and pick["TemplateId"] == "120"
 
 
 async def test_pawn_upgrade_closing_the_seven_day_task_sends_4638_before_the_army(tmp_path: Path) -> None:
