@@ -94,7 +94,7 @@ async def test_invasor_vencido_continua_vencido_depois_do_reinicio(
     async with logged_in(tmp_path, novice=33000, clock=FakeClock(DAY)) as g:
         await _enter(g)
         await back_to_map(g)
-        await _fight(g)
+        await _fight(g, weak=True)
         s = await _reiniciar(g)
         ((gid, inv),) = s.ctx.guilds.invasions.items()
         assert INVADER in inv.dead and not inv.fighting  # a luta em curso não volta
