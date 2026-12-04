@@ -314,10 +314,11 @@ def roster_full(snap: PlayerSnapshot) -> bool:
     return len(snap.pets) >= BASE_SLOTS + rules.systems(snap).pet_slots
 
 
-def take_back(snap: PlayerSnapshot, pet: Pet) -> None:
+def take_back(snap: PlayerSnapshot, pet: Pet, templates: GameTemplates) -> None:
     """O Sylph do leilão entra na lista de ``snap`` (cancelou o anúncio ou pegou do correio), no fim da fila."""
     pet.character_id, pet.held = snap.character.id or 0, False
     pet.pos = max((p.pos for p in snap.pets), default=-1) + 1
+    auto_allocate_points(pet, templates)
     snap.pets.append(pet)
 
 
