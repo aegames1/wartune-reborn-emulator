@@ -2751,15 +2751,15 @@ async def _dungeon_end(s: GameSession) -> None:
     await hev.leed_done(s, hev.MULTI_CAMPAIGN_LEED if int(row.get("Capacity") or 1) > 1 else hev.CAMPAIGN_LEED)
     if not tower and not run.rewarded and s.campaign is c:
         await campaign_finish(s, pb.CampaignReqMsg(paraInt1=1))
-    elif tower == torres.KING and s.campaign is c:
-        # King has no reward cards, hence no ChestFrame 5180 on disposal.
+    elif tower in (torres.KING, torres.SPIRE) and s.campaign is c:
+        # King and Spire have no reward cards, hence no ChestFrame 5180 on disposal.
         # Allow the result animation to finish before returning to the room.
-        async def finish_king() -> None:
+        async def finish_tower() -> None:
             await asyncio.sleep(CARD_DISPLAY_DELAY)
             if s.campaign is c and c.finished:
                 await campaign_finish(s, pb.CampaignReqMsg(paraInt1=1))
 
-        asyncio.create_task(finish_king(), name=f"king-finish-{s.player_id}")
+        asyncio.create_task(finish_tower(), name=f"tower-finish-{s.player_id}")
 
 
 @router.on(5122)
