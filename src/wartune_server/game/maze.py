@@ -92,6 +92,7 @@ class Kind:
 CATACOMBS = Kind(KEY, SETTING, CAMPAIGN, FIRST_MAP, MONSTER_BASE, 0)
 NECROPOLIS = Kind("necropolis", "necropolis", SECOND, 8100, 8000, 1, (
     ("floors", 30),  # (templates) MapInfos 8101-8130, GameHeroTemp 8001-8030; (cliente) varredura até 29
+    ("drops", [[2100031, 1, 0.65]]),  # Forgotten Stone; approximate historical rate, quest-gated
     ("gp_from", 100),  # TODO(inventado): a EXP continua a das Catacombs (andar k vale o 100 + k)
     ("open_at", 100),  # (cliente, idioma) "Requires passage through Level 100 of the Forgotten Catacombs."
 ))  # fmt: skip
