@@ -589,7 +589,7 @@ async def cancel(s: GameSession, msg: pb.AuctionItemReqMsg) -> None:
         back: tuple[int, Message]
         if pet is not None:
             await uow.delete(item)  # o -900 só embrulha o pet
-            take_back(snap, pet)
+            take_back(snap, pet, templates)
             await uow.save(pet)
             back = (S_PETS, pets_msg(snap, templates, [pet]))
         else:
