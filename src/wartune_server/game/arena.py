@@ -448,6 +448,38 @@ def pet_unit(
     }
 
 
+def apply_owned_pet_stats(entry: dict[str, Any], info: pb.PetInfoMsg) -> dict[str, Any]:
+    """Replace the generated NPC approximation with the owned Sylph's actual stats."""
+    from .handlers.pets import combat_stats
+
+    entry.pop("attack", None)  # battle._stats would override both attack types
+    hp = max(1, info.maxHp)
+    entry.update(stats=combat_stats(info), hp=hp, initHp=hp, maxHp=hp, petQuality=info.quality)
+    return entry
+
+
+def owned_pet_unit(
+    snap: PlayerSnapshot,
+    pet: Pet,
+    living: int,
+    side: int,
+    pos: int,
+    user_id: int,
+    templates: GameTemplates,
+    cfg: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build a tournament unit from the actual pet, including its equipment."""
+    from .handlers.pets import pet_info, pet_items
+
+    owned = next(p for p in snap.pets if p.id == pet.id)
+    info = pet_info(owned, templates, pet_items(snap, owned))
+    entry = pet_unit(
+        pet.template, pet.grade, info.quality, living, side, pos, user_id,
+        pet.id if user_id else 0, templates, pet.skills, cfg,
+    )
+    return apply_owned_pet_stats(entry, info)
+
+
 def pet_robot_info(robot: Robot, templates: GameTemplates) -> pb.PlayerPetMsg:
     msg = pb.PlayerPetMsg(userId=robot.id, nickName=robot.name, order=0, score=1000)
     for template in PET_ROBOT_PETS:

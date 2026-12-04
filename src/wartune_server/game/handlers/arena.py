@@ -622,12 +622,12 @@ async def challenge_pet(s: GameSession, msg: pb.PlayerChallengeMsg) -> None:
         return
     me, cfg, t = s.player_id, s.ctx.world.settings.get("fairy_battle"), s.ctx.templates
     units = [
-        A.pet_unit(p.template, p.grade, p.quality, i + 1, 1, p.slot + 1, me, p.id, t, p.skills, cfg)
+        A.owned_pet_unit(snap, p, i + 1, 1, p.slot + 1, me, t, cfg)
         for i, p in enumerate(mine)
     ]
     if other is not None and other.arena is not None:
         theirs = [
-            A.pet_unit(p.template, p.grade, p.quality, len(units) + i + 1, 2, i + 3, 0, 0, t, p.skills, cfg)
+            A.owned_pet_unit(other, p, len(units) + i + 1, 2, i + 3, 0, t, cfg)
             for i, p in enumerate(A.formation(other.arena, other))
         ]
         name = other.character.nickname or ""

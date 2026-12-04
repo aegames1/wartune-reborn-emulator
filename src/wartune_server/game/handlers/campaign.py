@@ -1104,9 +1104,8 @@ def fighting_pet(s: GameSession, msg: pb.HeroMsg) -> dict[str, Any] | None:
     follow = [int(x) for x in pet.follow_skills.split(",") if x]
     change = [int(x) for x in pet.change_skills.split(",") if x]
     entry = A.pet_unit(pet.template_id, pet.grade, info.quality, 0, 1, 0, s.player_id, pet.id or 0, templates)
-    hp = info.maxHp or entry["hp"]  # o maxHp do 4540 já soma o bagLiving do equipamento
-    entry["attack"] += info.bagAttack + info.bagMagicattack  # (dedução) o ataque do equipamento entra no golpe
-    entry |= {"skillId": follow + change, "maxHp": hp, "initHp": hp, "hp": hp, "castTime": 14000}
+    A.apply_owned_pet_stats(entry, info)
+    entry |= {"skillId": follow + change, "castTime": 14000}
     entry |= {"follow": [x for x in follow if (templates.get("SkillTempInfos", x) or {}).get("UseWay") != "2"]}
     entry["change"] = change
     # HeroRoleInfo.canMorph checks awakening charge, not the sylph's level.

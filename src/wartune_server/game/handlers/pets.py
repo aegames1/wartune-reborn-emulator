@@ -206,17 +206,22 @@ def add_pet_gp(pet: Pet, templates: GameTemplates, gp: int, hero_grade: int) -> 
     auto_allocate_points(pet, templates)
 
 
-def battle_rating(info: pb.PetInfoMsg) -> int:
-    """PetData.calculatefightPower, including equipped attack, defence and HP."""
+def combat_stats(info: pb.PetInfoMsg) -> dict[str, int]:
+    """Actual Sylph attack and defence, matching the client PetData getters."""
     strength = info.power * info.powerApti
     intel = info.intel * info.intelApti
     armor = info.armor * info.armorApti
-    return (
-        700 + 18 * strength // 10000 + 18 * intel // 10000
-        + 9 * (armor + strength) // 10000 + 9 * (armor + intel) // 10000
-        + info.bagAttack + info.bagMagicattack + info.bagDefence + info.bagMagicdefence
-        + info.maxHp // 5
-    )
+    return {
+        "PhyAttack": 18 * strength // 10000 + info.bagAttack,
+        "MagicAttack": 18 * intel // 10000 + info.bagMagicattack,
+        "PhyDefence": 9 * (armor + strength) // 10000 + info.bagDefence,
+        "MagicDefence": 9 * (armor + intel) // 10000 + info.bagMagicdefence,
+    }
+
+
+def battle_rating(info: pb.PetInfoMsg) -> int:
+    """PetData.calculatefightPower, including equipped attack, defence and HP."""
+    return 700 + sum(combat_stats(info).values()) + info.maxHp // 5
 
 
 def pet_info(pet: Pet, templates: GameTemplates, equip: Sequence[Item] = ()) -> pb.PetInfoMsg:
