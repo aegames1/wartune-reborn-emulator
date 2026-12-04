@@ -165,6 +165,12 @@ def settle_maze(
         kind = mz.kind_of(sweep.campaign_id) or mz.CATACOMBS
         box = mz.chest_goods(cfg, floor, kind) if floor % int(cfg["chest_every"]) == 0 else []
         got = [(int(t), int(n)) for t, n in box]
+        if kind == mz.NECROPOLIS:
+            got.extend(
+                (int(t), int(n)) for t, n, chance in cfg["drops"]
+                if random.random() < float(chance)
+                and rules.quest_goods_wanted(snap, templates, int(t), kind.campaign)
+            )
         if got and not rewards.can_grant(snap, templates, got, now):
             got = []  # (dedução) mochila cheia: o andar segue sem o baú
         if got:
