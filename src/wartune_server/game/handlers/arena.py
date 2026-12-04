@@ -574,6 +574,16 @@ async def _pet_info(s: GameSession) -> None:
             userId=me, tarUserId=log.target_id, tarNickName=log.target_name, result=WON if log.won else LOST
         )
         entry.isAttack, entry.logDate, entry.score = log.is_attack, b.fmt_time(log.created_at), log.rank
+        # The English client unconditionally reads challengeLog.tarPets.petInfo.
+        # Historical formations are not stored, so use the current opponent team when available.
+        if A.is_robot(log.target_id):
+            entry.tarPets.CopyFrom(A.pet_robot_info(A.Robot(log.target_id, A.PET_ROBOT_GRADE), s.ctx.templates))
+        else:
+            other = await _snapshot(s, log.target_id)
+            if other is not None and other.arena is not None:
+                entry.tarPets.CopyFrom(_pet_player(other, 0))
+            else:
+                entry.tarPets.CopyFrom(pb.PlayerPetMsg(userId=log.target_id, nickName=log.target_name))
     s.send(S_PET_LIST, b.complete(msg))
 
 
