@@ -1251,7 +1251,6 @@ class Battle:
         raw_defence = self._stat(target, "MagicDefence" if magic else "PhyDefence")
         defence = 0.0 if count_way in SYLPH_IGNORE_DEFENCE else max(0.0, raw_defence - ignore)
         value = damage(attack, defence, p1, p2, f)
-        base_damage = value
         dealt_pct, dealt_flat = self._mods(unit, {DEALT, DEALT2})
         taken_pct, taken_flat = self._mods(target, {RECEIVED})
         value = value * (100 + dealt_pct) / 100 + dealt_flat
@@ -1269,16 +1268,6 @@ class Battle:
         if block:
             value *= f["block_damage"]
         result = max(1, int(value / hits)) + unit.true_damage
-        if unit.side == PLAYER_SIDE and unit.living_id == getattr(self, "pet_id", 0):
-            log.info(
-                "sylph damage", battle=self.id, skill=row.get("TemplateId"), count_way=count_way,
-                attacker=unit.living_id, target=target.living_id, patk=unit.stats["PhyAttack"],
-                matk=unit.stats["MagicAttack"], attack=attack, raw_defence=raw_defence,
-                defence=defence, coefficient=p1, flat=p2, base_damage=base_damage,
-                resistance=resistance, dealt_pct=dealt_pct, dealt_flat=dealt_flat,
-                taken_pct=taken_pct, taken_flat=taken_flat, spread=spread, hits=hits,
-                improve=self._improve, crit=crit, block=block, damage=result,
-            )
         return result, crit, block
 
     def _act(self, unit: Unit, skill: int) -> int:
