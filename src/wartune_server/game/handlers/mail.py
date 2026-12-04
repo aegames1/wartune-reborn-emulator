@@ -193,7 +193,7 @@ async def take_annexes(s: GameSession, msg: pb.MailMsg) -> None:
                 if item in snap.items:
                     snap.items.remove(item)
                 if (pet := held.get(item.object_id)) is not None:
-                    take_back(snap, pet)
+                    take_back(snap, pet, s.ctx.templates)
                     new_pets.append(pet)
                 else:  # o vendedor apagou o personagem e o pet foi junto (cascata): só some o -900
                     s.log.warning("5022: Sylph do leilão sem o pet", item=item.id, pet=item.object_id)
