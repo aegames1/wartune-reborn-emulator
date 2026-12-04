@@ -7,6 +7,7 @@ chefe do mundo (8526) está em ``handlers/worldboss.py``.
 from __future__ import annotations
 
 import random
+from collections import Counter
 
 from ...domain.models import Item
 from ...protocol.messages import wartune_pb2 as pb
@@ -67,6 +68,55 @@ async def _settle_maze(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False
     return texts
 
 
+def _blitz_quest_round(s: GameSession, campaign_id: int, stage: int) -> tuple[list, list[tuple[int, int]]]:
+    """Quest credit for one full clear of the selected reconstructed stage.
+
+    Only maps on this stage's route count; do not also clear alternate layouts.
+    Only active collection-quest drops are added to the existing blitz loot.
+    """
+    snap = s.snapshot
+    assert snap is not None
+    templates = s.ctx.templates
+    content = s.ctx.world.campaigns.get(campaign_id) or {}
+    stages = content.get("stages") or []
+    quests = []
+    goods = []
+    if stages:
+        kills: Counter[int] = Counter()
+        bosses: Counter[int] = Counter()
+        wanted = {
+            int(cond["Para1"])
+            for q in snap.quests if not q.completed
+            for cond in rules.conditions(templates, q.template_id)
+            if int(cond["CondictionType"]) in (27, 28)
+            and int(cond.get("Para3") or 0) in (0, campaign_id)
+        }
+        seen = set()
+        for map_id in stages[stage % len(stages)]:
+            for node in content.get("maps", {}).get(str(map_id), {}).get("nodes", []):
+                camp = str(node["campDataId"])
+                if camp in seen:
+                    continue
+                seen.add(camp)
+                spec = content.get("battles", {}).get(camp)
+                if spec is None:
+                    continue
+                for wave in (spec.get("soldiers", []), *spec.get("reinforce", [])):
+                    kills.update(int(u["tempId"]) for u in wave if int(u["side"]) == 2)
+                bosses.update(int(u["tempId"]) for u in spec.get("heroes", []) if int(u["side"]) == 2)
+                for tid, count, chance in content.get("drops", {}).get(camp, []):
+                    if (int(tid) in wanted and rules.quest_goods_wanted(snap, templates, int(tid), campaign_id)
+                            and random.random() < float(chance)):
+                        goods.append((int(tid), int(count)))
+        for kind, counts in ((rules.PAWN_KILL_CONDITION, kills), (rules.HERO_KILL_CONDITION, bosses)):
+            for tid, count in counts.items():
+                quests += [q for q in rules.quest_event(snap, templates, kind, tid, count) if q not in quests]
+    solo = int((templates.get("Campaigns", campaign_id, key="CampaignId") or {}).get("Capacity") or 0)
+    for kind, para1 in ((rules.CAMPAIGN_CONDITION, campaign_id), (rules.SOLO_CONDITION, min(2, solo))):
+        quests += [q for q in rules.quest_event(snap, templates, kind, para1, 1) if q not in quests]
+    return quests, goods
+
+
 async def _settle(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False) -> list[str]:
     """Acerta as rodadas vencidas e grava. (só turco: savasa_baskin_ve_elmas_ile_hizlandirma #5-#33) 109, 3, 115 da
     chave gasta, 4152 do leed 4 por rodada, 112 das missões de campanha (313 "Gain passage through any dungeon"), 140
@@ -88,6 +138,23 @@ async def _settle(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False) -> 
     )
     from .shop import place, save_with_mail  # shop importa este módulo
 
+    quests = []
+    new = sweep.rounds[first:]
+    stage_rows = []
+    content = s.ctx.world.campaigns.get(sweep.campaign_id) or {}
+    stages = content.get("stages") or []
+    if new:
+        stage = gev.state(snap, f"campaign_stage:{sweep.campaign_id}", now) if stages else None
+        for round_ in new:
+            updated, goods = _blitz_quest_round(s, sweep.campaign_id, stage.value if stage else 0)
+            quests += [q for q in updated if q not in quests]
+            round_.items.extend(goods)
+            sweep.mailed.extend(goods)
+            if stage is not None:
+                stage.value, stage.updated_at = (stage.value + 1) % len(stages), now
+        if stage is not None:
+            stage_rows.append(stage)
+
     got_now, letters = place(s, snap, s.player_id, sweep.mailed, now)  # mochila cheia: as cartas vão pelo correio
     changed += got_now
     for _, _, items in letters:
@@ -95,7 +162,7 @@ async def _settle(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False) -> 
             item.random_skills = bag.roll_random_skills(s.ctx.templates, item.template_id, random.Random())
     sweep.mailed = []
     st = sw.store(snap, sweep, now)
-    await save_with_mail(s, letters, *rewards.owners(snap), st, *changed, delete=tuple(gone))
+    await save_with_mail(s, letters, *rewards.owners(snap), st, *changed, *quests, *stage_rows, delete=tuple(gone))
     if sweep.done == done and not changed:
         return []
     castle_yield(s)
@@ -107,9 +174,7 @@ async def _settle(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False) -> 
     from .army import send_quests
     from .campaign import ARMY_IDLE, S_MAP_SYNC, map_sync  # campaign importa login, que importa este módulo
 
-    new = sweep.rounds[first:]
     devotion = events.devotion(s)
-    quests = []
     from . import offer  # offer importa player, que importa este módulo
 
     per_round = int(taxas.get(s.ctx.world.settings, "ring_eliminate_per_round"))
@@ -117,12 +182,7 @@ async def _settle(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False) -> 
         await events.leed_done(s, events.CAMPAIGN_LEED, say=False)
         # (visto 165308 #9567-#9575) a rodada soma os monstros no "Eliminate" do anel, antes do 112
         await offer.progress(s, offer.ELIMINATE, per_round, sweep.campaign_id)
-        # (dedução) a rodada fecha a masmorra como a luta do fim (``campaign._loot``)
-        solo = int((s.ctx.templates.get("Campaigns", sweep.campaign_id, key="CampaignId") or {}).get("Capacity") or 0)
-        for kind, para1 in ((rules.CAMPAIGN_CONDITION, sweep.campaign_id), (rules.SOLO_CONDITION, solo)):
-            quests += [q for q in rules.quest_event(snap, s.ctx.templates, kind, para1, 1) if q not in quests]
     if quests:
-        await s.ctx.characters.save(*quests)
         send_quests(s, quests)
     if sweep.end:
         s.send(S_MAP_SYNC, map_sync(s, ARMY_IDLE))
