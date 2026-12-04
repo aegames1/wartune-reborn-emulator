@@ -91,7 +91,8 @@ DAMAGE_HP, DAMAGE_SP = 6, 9  # DamageMsg.damageType: vida (bloodA), fúria (clie
 VICTORY, DEFEAT = 3, 4  # PrepareOverLivingMsg.calcType = SkillTempInfo 3 "Victory!"/4 "Failure!"
 ALL_ENEMIES, SELF = "3", "4"  # SkillTempInfo.AcceptObject
 PASSIVE = "2"  # SkillTempInfo.UseWay: passiva (vira buffer no 157, não se usa)
-MAGIC = "2"  # SkillTempInfo.CountWay: 2 mágico (maga 30000/30711/30811), 1 e 3 físico (visto tutorial_en)
+MAGIC = "2"  # Hero magic; CountWay 1 and 3 are physical.
+TROOP_MAGIC = "4"  # Priest, Angel and Warlock magic attacks (client SkillTempInfos).
 HEALING_MAGIC = "7"  # mage support skills: Restoration, Suntoria, Blessed Light
 PLAYER_SIDE = 1
 AUTO = 1  # AttackModeMsg.mode / BattlePrepareMsg.attackModel
@@ -1239,7 +1240,7 @@ class Battle:
             return int(p2 * spread), False, False
         if row.get("CountWay") == HEALING_MAGIC and row.get("SonType") == "313":
             return 0, False, False  # Suntoria applies a buff, not direct damage
-        magic = row.get("CountWay") == MAGIC
+        magic = row.get("CountWay") in {MAGIC, TROOP_MAGIC}
         if elemental_forest.immune(self.spec, target.living_id, magic):
             return 0, False, False
         attack = self._stat(unit, "MagicAttack" if magic else "PhyAttack")
