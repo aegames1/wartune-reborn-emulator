@@ -200,6 +200,11 @@ async def socket_login(s: GameSession, msg: pb.LoginReqMsg) -> None:
     from .fashion import repair_appraisals  # fashion -> player -> login
 
     changed.extend(repair_appraisals(snap, s.ctx.templates))
+
+    # The current client cannot spend sylph level points manually.
+    from .pets import auto_allocate_points
+
+    changed.extend(pet for pet in snap.pets if auto_allocate_points(pet, s.ctx.templates))
     from .. import bag
 
     # Recover the missing reward for legacy completions once. Retry if the bag is full.
