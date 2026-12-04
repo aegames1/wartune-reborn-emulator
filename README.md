@@ -1,5 +1,7 @@
 # wartune-server
 
+[English documentation / installation / feature status](docs/en/README.md)
+
 Servidor de jogo em Python (asyncio) para o cliente Flash do **Legend Online / Wartune** (7Road).
 Ele substitui o relay em Node (`D:\wartune\server-relay`), que só reenviava pacotes capturados.
 Aqui cada pacote é montado a partir do banco de dados e dos templates do jogo.
