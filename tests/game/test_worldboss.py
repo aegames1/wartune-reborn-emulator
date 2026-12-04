@@ -173,10 +173,22 @@ async def test_dois_jogadores_batem_no_mesmo_chefe_e_um_so_da_o_ultimo_golpe(tmp
         assert sum(w.wound for w in wounds) == 150  # type: ignore[attr-defined]
         assert fight_row.settled and fight_row.next_hp == 225  # type: ignore[attr-defined]  # morreu: +50%
 
+        # Neither fighter may be kicked while its result animation is active.
         for game, got in zip((g, b), reports, strict=True):
-            got = [*got, *await game.idle()]  # type: ignore[attr-defined]
-            codes = [p.code for p in got]  # type: ignore[attr-defined]
+            got.extend(await game.idle())
+            assert not any(p.code in (22, 4203) for p in got)
+            session = game.server.online.get(game.user_id)
+            assert session is not None and session.campaign is not None
+
+        for game, got in zip((g, b), reports, strict=True):
+            game.client.send(5035, pb.LoginStateMsg(state=4))
+            got = [*got, *await game.idle()]
+            codes = [p.code for p in got]
             assert codes.count(4203) == 1 and codes[-1] == 4203 and codes[-3:-1] == [22, 4165], codes  # #3241-#3251
+            session = game.server.online.get(game.user_id)
+            assert session is not None and session.campaign is None
+            game.client.send(5035, pb.LoginStateMsg(state=4))
+            assert not any(p.code == 4203 for p in await game.idle())
             texts = [pb.ChatChannelMsg.FromString(p.body).encodeMsg for p in got if p.code == 83]  # type: ignore[attr-defined]
             assert any("struck the final blow to defeat the World Boss Bloodfang" in t and "800,000 Gold!" in t
                        for t in texts)  # fmt: skip
@@ -245,6 +257,8 @@ async def test_morre_no_sexto_golpe_e_revive_pagando(tmp_path: Path) -> None:
         assert 112 in [p.code for p in got] and (join.progress, instant.progress) == (1, 0)  # a luta conta o tipo 40
         assert damage.progress > 0  # o dano da luta conta o tipo 41
 
+        g.client.send(5035, pb.LoginStateMsg(state=4))
+        await g.idle()
         g.client.send(5125, pb.CampaignReqMsg(paraInt1=500102))  # morto: sem luta
         assert [p.code for p in await g.idle()] == [4175]
 
