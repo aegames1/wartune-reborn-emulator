@@ -9,7 +9,7 @@ from __future__ import annotations
 import random
 from collections import Counter
 
-from ...domain.models import Item
+from ...domain.models import Item, Quest
 from ...protocol.messages import wartune_pb2 as pb
 from ...services import cash
 from .. import bag, rewards, rules, taxas, titles
@@ -17,6 +17,7 @@ from .. import events as gev
 from .. import maze as mz
 from .. import sweep as sw
 from ..builders import login as b
+from ..campaign_routes import portal_target
 from ..castle import castle_yield
 from ..router import router
 from ..session import GameSession
@@ -68,7 +69,7 @@ async def _settle_maze(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False
     return texts
 
 
-def _blitz_quest_round(s: GameSession, campaign_id: int, stage: int) -> tuple[list, list[tuple[int, int]]]:
+def _blitz_quest_round(s: GameSession, campaign_id: int, stage: int) -> tuple[list[Quest], list[tuple[int, int]]]:
     """Quest credit for one full clear of the selected reconstructed stage.
 
     Only maps on this stage's route count; do not also clear alternate layouts.
@@ -79,8 +80,8 @@ def _blitz_quest_round(s: GameSession, campaign_id: int, stage: int) -> tuple[li
     templates = s.ctx.templates
     content = s.ctx.world.campaigns.get(campaign_id) or {}
     stages = content.get("stages") or []
-    quests = []
-    goods = []
+    quests: list[Quest] = []
+    goods: list[tuple[int, int]] = []
     if stages:
         kills: Counter[int] = Counter()
         bosses: Counter[int] = Counter()
@@ -89,13 +90,29 @@ def _blitz_quest_round(s: GameSession, campaign_id: int, stage: int) -> tuple[li
             for q in snap.quests if not q.completed
             for cond in rules.conditions(templates, q.template_id)
             if int(cond["CondictionType"]) in (27, 28)
-            and int(cond.get("Para3") or 0) in (0, campaign_id)
+            and str(cond.get("Para3") or 0) in ("0", str(campaign_id))
         }
-        seen = set()
-        for map_id in stages[stage % len(stages)]:
+        maps = tuple(int(mid) for mid in stages[stage % len(stages)])
+        excluded: set[int] = set()
+        choices: dict[int, int] = {}
+        for gate, targets in content.get("portals", {}).items():
+            if int(gate) // 100 not in maps:
+                continue
+            if isinstance(targets, list):
+                selected = portal_target(targets, int(gate), maps, choices)
+                if selected is not None:
+                    excluded.update(int(mid) for mid in targets if int(mid) != selected)
+            elif gate in content.get("optional_portals", {}):
+                rule = content["optional_portals"][gate]
+                if random.randrange(100) >= int(rule["chance"]):
+                    excluded.add(int(targets))
+        seen: set[str] = set()
+        for map_id in maps:
+            if map_id in excluded:
+                continue
             for node in content.get("maps", {}).get(str(map_id), {}).get("nodes", []):
                 camp = str(node["campDataId"])
-                if camp in seen:
+                if camp in seen or int(node.get("sonType") or 0) == 2177:
                     continue
                 seen.add(camp)
                 spec = content.get("battles", {}).get(camp)
@@ -138,7 +155,7 @@ async def _settle(s: GameSession, sweep: sw.Sweep, *, all_now: bool = False) -> 
     )
     from .shop import place, save_with_mail  # shop importa este módulo
 
-    quests = []
+    quests: list[Quest] = []
     new = sweep.rounds[first:]
     stage_rows = []
     content = s.ctx.world.campaigns.get(sweep.campaign_id) or {}
