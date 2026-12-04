@@ -38,7 +38,11 @@ def fetch(path: str, base: str, cdn: Path) -> str:
     if target.exists():
         return "já existe"
     try:
-        with urllib.request.urlopen(base + path, timeout=60) as response:
+        request = urllib.request.Request(
+            base.rstrip("/") + "/" + path,
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:
             data = response.read()
     except urllib.error.HTTPError as error:
         return f"oficial {error.code}"
