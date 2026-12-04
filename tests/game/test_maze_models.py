@@ -70,3 +70,29 @@ def test_generated_boss_model(floor: int, swf: str, son: int) -> None:
     content = maze._floor(templates, maze.settings(None), floor, 100, maze.CATACOMBS)
     monster = next(n for n in content["nodes"] if n["campDataId"] == (8000 + floor) * 100 + maze.MONSTER)
     assert monster["sonType"] == son
+
+
+def test_necropolis_forgotten_stone_defaults():
+    assert maze.settings(None, maze.CATACOMBS)["drops"] == []
+    assert maze.settings(None, maze.NECROPOLIS)["drops"] == [[2100031, 1, 0.65]]
+
+
+@pytest.mark.parametrize("quest_id", [927, 928, 929])
+def test_necropolis_forgotten_stone_quest_gate(quest_id):
+    from datetime import UTC, datetime
+    from wartune_server.domain.models import Account, Character, GameServer, PlayerSnapshot, Quest
+    from wartune_server.game import rules
+
+    templates = GameTemplates({"QuestCondictionInfos": [
+        {"TemplateId": str(q), "CondictionType": "28", "Para1": "2100031",
+         "Para2": str(n), "Para3": "8101"} for q, n in [(927, 10), (928, 60), (929, 200)]
+    ]})
+    now = datetime.now(UTC)
+    quest = Quest(1, quest_id, now)
+    snap = PlayerSnapshot(Account("test", "", now), GameServer(1, "test", "test", "localhost", 80, 8000, now),
+                          Character(1, 1, now), quests=[])
+    assert not rules.quest_goods_wanted(snap, templates, 2100031, 8101)
+    snap.quests.append(quest)
+    assert rules.quest_goods_wanted(snap, templates, 2100031, 8101)
+    quest.completed = True
+    assert not rules.quest_goods_wanted(snap, templates, 2100031, 8101)
