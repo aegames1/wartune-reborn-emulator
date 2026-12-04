@@ -93,6 +93,8 @@ ALL_ENEMIES, SELF = "3", "4"  # SkillTempInfo.AcceptObject
 PASSIVE = "2"  # SkillTempInfo.UseWay: passiva (vira buffer no 157, não se usa)
 MAGIC = "2"  # Hero magic; CountWay 1 and 3 are physical.
 TROOP_MAGIC = "4"  # Priest, Angel and Warlock magic attacks (client SkillTempInfos).
+SYLPH_MAGIC = {"10", "12", "18"}  # Magical elemental attacks, including Apollo HP-dependent skills.
+SYLPH_IGNORE_DEFENCE = {"17", "18"}  # Physical/magical following skills explicitly ignore defence.
 HEALING_MAGIC = "7"  # mage support skills: Restoration, Suntoria, Blessed Light
 PLAYER_SIDE = 1
 AUTO = 1  # AttackModeMsg.mode / BattlePrepareMsg.attackModel
@@ -1240,18 +1242,22 @@ class Battle:
             return int(p2 * spread), False, False
         if row.get("CountWay") == HEALING_MAGIC and row.get("SonType") == "313":
             return 0, False, False  # Suntoria applies a buff, not direct damage
-        magic = row.get("CountWay") in {MAGIC, TROOP_MAGIC}
+        count_way = row.get("CountWay")
+        magic = count_way in {MAGIC, TROOP_MAGIC} or count_way in SYLPH_MAGIC
         if elemental_forest.immune(self.spec, target.living_id, magic):
             return 0, False, False
         attack = self._stat(unit, "MagicAttack" if magic else "PhyAttack")
         ignore = self._mods(unit, {IGNORE_MDEF if magic else IGNORE_PDEF})[1]
-        defence = max(0.0, self._stat(target, "MagicDefence" if magic else "PhyDefence") - ignore)
+        raw_defence = self._stat(target, "MagicDefence" if magic else "PhyDefence")
+        defence = 0.0 if count_way in SYLPH_IGNORE_DEFENCE else max(0.0, raw_defence - ignore)
         value = damage(attack, defence, p1, p2, f)
+        base_damage = value
         dealt_pct, dealt_flat = self._mods(unit, {DEALT, DEALT2})
         taken_pct, taken_flat = self._mods(target, {RECEIVED})
         value = value * (100 + dealt_pct) / 100 + dealt_flat
         value = value * (100 + taken_pct) / 100 + taken_flat
-        value *= (100 + self._improve) / 100 * spread * resist_factor(unit, target, f)
+        resistance = resist_factor(unit, target, f)
+        value *= (100 + self._improve) / 100 * spread * resistance
         crit_pct, crit_flat = self._mods(unit, {CRIT})
         value *= (100 + unit.will_destroyer) / 100
         crit = not unit.will_destroyer and (row.get("SonType") == "208" or (
@@ -1262,7 +1268,18 @@ class Battle:
         block = self.rng.random() < 1 - f["block_base"] ** target.stats["Parry"]
         if block:
             value *= f["block_damage"]
-        return max(1, int(value / hits)) + unit.true_damage, crit, block
+        result = max(1, int(value / hits)) + unit.true_damage
+        if unit.side == PLAYER_SIDE and unit.living_id == getattr(self, "pet_id", 0):
+            log.info(
+                "sylph damage", battle=self.id, skill=row.get("TemplateId"), count_way=count_way,
+                attacker=unit.living_id, target=target.living_id, patk=unit.stats["PhyAttack"],
+                matk=unit.stats["MagicAttack"], attack=attack, raw_defence=raw_defence,
+                defence=defence, coefficient=p1, flat=p2, base_damage=base_damage,
+                resistance=resistance, dealt_pct=dealt_pct, dealt_flat=dealt_flat,
+                taken_pct=taken_pct, taken_flat=taken_flat, spread=spread, hits=hits,
+                improve=self._improve, crit=crit, block=block, damage=result,
+            )
+        return result, crit, block
 
     def _act(self, unit: Unit, skill: int) -> int:
         """Executa e manda o 153; devolve a duração da animação em quadros."""
